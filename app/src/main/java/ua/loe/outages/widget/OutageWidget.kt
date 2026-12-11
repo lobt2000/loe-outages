@@ -1,0 +1,255 @@
+package ua.loe.outages.widget
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Column
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import kotlinx.coroutines.flow.first
+import ua.loe.outages.MainActivity
+import ua.loe.outages.data.model.AppCache
+import ua.loe.outages.data.model.SavedAddress
+import ua.loe.outages.data.parse.GroupStatus
+import ua.loe.outages.data.repo.ScheduleRepository
+import ua.loe.outages.data.store.AppDataStore
+import ua.loe.outages.domain.PowerNow
+import ua.loe.outages.domain.PowerStatus
+import ua.loe.outages.ui.components.formatInterval
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class OutageWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val store = AppDataStore(context)
+        val cache = store.cacheFlow.first()
+        val repo = ScheduleRepository(store = store)
+        val themeKey = cache.widgetTheme
+        provideContent {
+            GlanceTheme(colors = WidgetTheme.colorProviders(themeKey)) {
+                WidgetContent(context, cache, repo, themeKey)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetContent(
+    context: Context,
+    cache: AppCache,
+    repo: ScheduleRepository,
+    themeKey: String,
+) {
+    val size = LocalSize.current
+    val dark = WidgetTheme.isDark(context, themeKey)
+    val timeline = WidgetTheme.timelineColors(dark)
+
+    // Size-only bump — system font scale already applies via sp.
+    val sizeScale = min(size.width.value / 200f, size.height.value / 120f)
+        .coerceIn(1f, 1.35f)
+
+    val kyiv = ZoneId.of("Europe/Kyiv")
+    val today = LocalDate.now(kyiv)
+    val schedule = repo.scheduleForDate(cache, today)
+    val tall = size.height >= 140.dp
+    val addresses = cache.addresses.take(if (tall) 4 else 1)
+    val firstId = addresses.firstOrNull()?.id
+    val openIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (firstId != null) putExtra(MainActivity.EXTRA_ADDRESS_ID, firstId)
+    }
+
+    val stale = schedule == null || schedule.date != today
+    val padH = 12.dp
+    val padV = 14.dp
+
+    val colors = GlanceTheme.colors
+    val green = colors.primary
+    val red = colors.error
+    val on = colors.onSurface
+    val muted = colors.onSurfaceVariant
+    val bg = colors.widgetBackground
+
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(bg)
+            .padding(horizontal = padH, vertical = padV)
+            .clickable(actionStartActivity(openIntent)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when {
+            addresses.isEmpty() -> CenteredText(
+                "Додайте адресу в застосунку",
+                muted,
+                scaled(13f, sizeScale),
+            )
+            stale && schedule == null -> CenteredText(
+                "Немає даних — відкрийте застосунок",
+                red,
+                scaled(13f, sizeScale),
+            )
+            else -> {
+                if (stale) {
+                    CenteredText(
+                        "Дані за ${schedule?.date} (застарілі)",
+                        muted,
+                        scaled(11f, sizeScale),
+                    )
+                    Spacer(GlanceModifier.height(4.dp))
+                }
+                addresses.forEachIndexed { index, addr ->
+                    if (index > 0) Spacer(GlanceModifier.height(10.dp))
+                    AddressBlock(
+                        addr = addr,
+                        status = schedule?.groups?.get(addr.group),
+                        updated = schedule?.updatedAt?.format(DateTimeFormatter.ofPattern("HH:mm")),
+                        green = green,
+                        red = red,
+                        on = on,
+                        muted = muted,
+                        scale = sizeScale,
+                        timeline = timeline,
+                        showTimeline = size.width >= 150.dp && size.height >= 90.dp,
+                        compact = size.height < 100.dp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddressBlock(
+    addr: SavedAddress,
+    status: GroupStatus?,
+    updated: String?,
+    green: ColorProvider,
+    red: ColorProvider,
+    on: ColorProvider,
+    muted: ColorProvider,
+    scale: Float,
+    timeline: WidgetTheme.TimelinePalette,
+    showTimeline: Boolean,
+    compact: Boolean,
+) {
+    val evaluated = PowerStatus.evaluate(if (addr.group == null) null else status)
+    val color = if (evaluated is PowerNow.OffUntil) red else green
+    val titleSize = if (compact) 12f else 13f
+    val statusSize = if (compact) 16f else 15f
+    val metaSize = 11f
+
+    Column(
+        modifier = GlanceModifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CenteredText(
+            "${addr.label} · ${addr.group ?: "—"}",
+            if (compact) muted else on,
+            scaled(titleSize, scale),
+            if (compact) FontWeight.Normal else FontWeight.Medium,
+        )
+        if (!compact && updated != null) {
+            Spacer(GlanceModifier.height(2.dp))
+            CenteredText("станом на $updated", muted, scaled(metaSize, scale))
+        }
+        if (showTimeline && addr.group != null && status !is GroupStatus.Unknown) {
+            val bmpH = (52 * scale).roundToInt().coerceIn(48, 72)
+            val bmp = TimelineBitmap.render(
+                status = status,
+                height = bmpH,
+                onColor = timeline.on,
+                offColor = timeline.off,
+                nowColor = timeline.now,
+                labelColor = timeline.label,
+            )
+            Image(
+                provider = ImageProvider(bmp),
+                contentDescription = "Шкала відключень",
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .height((36f * scale).dp)
+                    .padding(top = 6.dp, bottom = 4.dp),
+            )
+        }
+        CenteredText(
+            PowerStatus.statusHeadline(evaluated),
+            color,
+            scaled(statusSize, scale),
+            FontWeight.Bold,
+        )
+        intervalCaption(status)?.let {
+            Spacer(GlanceModifier.height(2.dp))
+            CenteredText(it, red, scaled(metaSize, scale))
+        }
+        if (compact && updated != null) {
+            Spacer(GlanceModifier.height(2.dp))
+            CenteredText("станом на $updated", muted, scaled(metaSize, scale))
+        }
+    }
+}
+
+@Composable
+private fun CenteredText(
+    text: String,
+    color: ColorProvider,
+    fontSize: TextUnit,
+    fontWeight: FontWeight = FontWeight.Normal,
+) {
+    Text(
+        text = text,
+        modifier = GlanceModifier.fillMaxWidth(),
+        style = TextStyle(
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            textAlign = TextAlign.Center,
+        ),
+        maxLines = 1,
+    )
+}
+
+private fun scaled(baseSp: Float, scale: Float): TextUnit =
+    (baseSp * scale).coerceIn(10f, 20f).sp
+
+private fun intervalCaption(status: GroupStatus?): String? {
+    val out = status as? GroupStatus.Outages ?: return null
+    if (out.intervals.isEmpty()) return null
+    return out.intervals.joinToString(" · ") { formatInterval(it) }
+}
+
+class OutageWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = OutageWidget()
+}
