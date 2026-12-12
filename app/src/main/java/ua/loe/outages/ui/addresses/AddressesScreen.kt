@@ -9,11 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -21,23 +25,32 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.launch
 import ua.loe.outages.LoeApp
 import ua.loe.outages.data.model.AppCache
 import ua.loe.outages.data.model.SavedAddress
+import ua.loe.outages.data.repo.AddressRepository
 import ua.loe.outages.data.repo.ScheduleRepository
 import ua.loe.outages.domain.PowerStatus
 import ua.loe.outages.ui.components.DayTimeline
 import ua.loe.outages.ui.theme.OutageRed
 import ua.loe.outages.ui.theme.PrimaryGreen
+import ua.loe.outages.widget.OutageWidget
+import ua.loe.outages.work.OutageReminderScheduler
 import ua.loe.outages.work.RefreshWorker
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,6 +66,10 @@ fun AddressesScreen(
     val cache by store.cacheFlow.collectAsState(initial = AppCache())
     val kyiv = ZoneId.of("Europe/Kyiv")
     val repo = remember { ScheduleRepository(store = store) }
+    val addressRepo = remember { AddressRepository(store = store) }
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pendingDelete by remember { mutableStateOf<SavedAddress?>(null) }
 
     Scaffold(
         topBar = {
@@ -113,10 +130,66 @@ fun AddressesScreen(
                     Text("Помилка оновлення: $err", color = OutageRed, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            items(addresses, key = { it.id }) { addr ->
-                AddressCard(addr, today?.groups?.get(addr.group), onOpen)
+            itemsIndexed(addresses, key = { _, a -> a.id }) { index, addr ->
+                AddressCard(
+                    addr = addr,
+                    status = today?.groups?.get(addr.group),
+                    canMoveUp = index > 0,
+                    canMoveDown = index < addresses.lastIndex,
+                    onOpen = onOpen,
+                    onDelete = { pendingDelete = addr },
+                    onMoveUp = {
+                        scope.launch {
+                            val list = addresses.toMutableList()
+                            val i = list.indexOfFirst { it.id == addr.id }
+                            if (i > 0) {
+                                val tmp = list[i - 1]
+                                list[i - 1] = list[i]
+                                list[i] = tmp
+                                addressRepo.updateAddresses(list)
+                                OutageWidget().updateAll(context)
+                            }
+                        }
+                    },
+                    onMoveDown = {
+                        scope.launch {
+                            val list = addresses.toMutableList()
+                            val i = list.indexOfFirst { it.id == addr.id }
+                            if (i in 0 until list.lastIndex) {
+                                val tmp = list[i + 1]
+                                list[i + 1] = list[i]
+                                list[i] = tmp
+                                addressRepo.updateAddresses(list)
+                                OutageWidget().updateAll(context)
+                            }
+                        }
+                    },
+                )
             }
         }
+    }
+
+    pendingDelete?.let { addr ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Видалити адресу?") },
+            text = { Text(addr.label) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            addressRepo.deleteAddress(addr.id)
+                            OutageWidget().updateAll(context)
+                            OutageReminderScheduler.rescheduleAll(context)
+                            pendingDelete = null
+                        }
+                    },
+                ) { Text("Видалити", color = OutageRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Скасувати") }
+            },
+        )
     }
 }
 
@@ -124,38 +197,66 @@ fun AddressesScreen(
 private fun AddressCard(
     addr: SavedAddress,
     status: ua.loe.outages.data.parse.GroupStatus?,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
     onOpen: (String) -> Unit,
+    onDelete: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
 ) {
     val now = PowerStatus.evaluate(if (addr.group == null) null else status)
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable { onOpen(addr.id) }
             .padding(vertical = 4.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(addr.label, style = MaterialTheme.typography.titleMedium)
-            Text(addr.group ?: "—", color = MaterialTheme.colorScheme.secondary)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable { onOpen(addr.id) },
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(addr.label, style = MaterialTheme.typography.titleMedium)
+                    Text(addr.group ?: "—", color = MaterialTheme.colorScheme.secondary)
+                }
+                Text(
+                    "вул. ${addr.streetName}, ${addr.buildingName}, ${addr.cityName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Вище")
+                }
+                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Нижче")
+                }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Видалити", tint = OutageRed)
+            }
         }
-        Text(
-            "вул. ${addr.streetName}, ${addr.buildingName}, ${addr.cityName}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-        )
-        if (addr.group != null) {
-            DayTimeline(status = status, modifier = Modifier.padding(top = 8.dp))
+        Column(Modifier.clickable { onOpen(addr.id) }) {
+            if (addr.group != null) {
+                DayTimeline(status = status, modifier = Modifier.padding(top = 8.dp))
+            }
+            Text(
+                PowerStatus.statusHeadline(now),
+                style = MaterialTheme.typography.bodyMedium,
+                color = when (now) {
+                    is ua.loe.outages.domain.PowerNow.OffUntil -> OutageRed
+                    else -> PrimaryGreen
+                },
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
-        Text(
-            PowerStatus.statusHeadline(now),
-            style = MaterialTheme.typography.bodyMedium,
-            color = when (now) {
-                is ua.loe.outages.domain.PowerNow.OffUntil -> OutageRed
-                else -> PrimaryGreen
-            },
-            modifier = Modifier.padding(top = 6.dp),
-        )
     }
 }

@@ -5,13 +5,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
 @Serializable
-data class HydraCollection<T>(
-    @SerialName("hydra:member") val member: List<T> = emptyList(),
-)
-
-@Serializable
 data class OtgDto(
-    val id: Int,
+    val id: Int? = null,
     val name: String = "",
 )
 
