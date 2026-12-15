@@ -42,5 +42,6 @@ object NetworkModule {
         retrofit("https://api.loe.lviv.ua/api/").create(LoeScheduleApi::class.java)
     }
 
-    fun cacheBustParam(): Long = System.currentTimeMillis() / 1000L / 60L / 10L
+    /** Changes every minute so close refreshes are less likely to share a stale CDN edge. */
+    fun cacheBustParam(): Long = System.currentTimeMillis() / 1000L / 60L
 }

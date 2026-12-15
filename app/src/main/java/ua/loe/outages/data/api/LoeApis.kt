@@ -1,24 +1,25 @@
 package ua.loe.outages.data.api
 
+import kotlinx.serialization.json.JsonElement
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface LoeAddressApi {
     @GET("pw_otgs")
-    suspend fun otgs(@Query("pagination") pagination: Boolean = false): HydraCollection<OtgDto>
+    suspend fun otgs(@Query("pagination") pagination: Boolean = false): JsonElement
 
     @GET("pw_cities")
     suspend fun cities(
         @Query("pagination") pagination: Boolean = false,
         @Query("otg.id") otgId: Int? = null,
-    ): HydraCollection<CityDto>
+    ): JsonElement
 
     @GET("pw_streets")
     suspend fun streets(
         @Query("pagination") pagination: Boolean = false,
         @Query("city.id") cityId: Int,
-    ): HydraCollection<StreetDto>
+    ): JsonElement
 
     @GET("pw_accounts")
     suspend fun accounts(
@@ -26,7 +27,7 @@ interface LoeAddressApi {
         @Query("city.id") cityId: Int,
         @Query("street.id") streetId: Int,
         @Query("buildingName") buildingName: String? = null,
-    ): HydraCollection<AccountDto>
+    ): JsonElement
 }
 
 interface LoeScheduleApi {
@@ -35,7 +36,7 @@ interface LoeScheduleApi {
         @Query("page") page: Int = 1,
         @Query("type") type: String = "photo-grafic",
         @Query("_") cacheBust: Long? = null,
-    ): MenusResponse
+    ): JsonElement
 
     @GET("menu_items/{id}")
     suspend fun menuItem(

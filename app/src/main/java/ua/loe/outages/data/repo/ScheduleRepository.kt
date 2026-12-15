@@ -1,7 +1,9 @@
 package ua.loe.outages.data.repo
 
 import ua.loe.outages.data.api.LoeScheduleApi
+import ua.loe.outages.data.api.MenuDto
 import ua.loe.outages.data.api.NetworkModule
+import ua.loe.outages.data.api.decodeHydraOrArray
 import ua.loe.outages.data.model.AppCache
 import ua.loe.outages.data.model.CachedSchedule
 import ua.loe.outages.data.parse.DaySchedule
@@ -25,7 +27,6 @@ class ScheduleRepository(
         val cache = store.readOnce()
         val today = LocalDate.now(kyiv)
         val previousToday = scheduleForDate(cache, today)
-        val previousFingerprint = previousToday?.let { fingerprint(it) }
 
         val now = System.currentTimeMillis()
         val needDiscovery = forceDiscovery ||
@@ -35,8 +36,11 @@ class ScheduleRepository(
         var menuIds = cache.menuItemIds
         var discoveryAt = cache.lastDiscoveryEpochMs
         if (needDiscovery) {
-            val menus = api.menus(cacheBust = NetworkModule.cacheBustParam())
-            val items = menus.member.firstOrNull()?.menuItems.orEmpty()
+            val menus = NetworkModule.json.decodeHydraOrArray(
+                api.menus(cacheBust = NetworkModule.cacheBustParam()),
+                MenuDto.serializer(),
+            )
+            val items = menus.firstOrNull()?.menuItems.orEmpty()
             menuIds = items
                 .filter { it.children.isEmpty() && !it.name.equals("Arhiv", ignoreCase = true) }
                 .map { it.id }
@@ -61,21 +65,30 @@ class ScheduleRepository(
             )
         }
 
+        val incomingToday = schedules.firstNotNullOfOrNull { c ->
+            runCatching { ScheduleParser.parse(c.rawHtml) }.getOrNull()
+                ?.takeIf { it.date == today }
+        }
+        val resolved = ScheduleRefreshPolicy.resolveSchedules(
+            previous = cache.schedules,
+            incoming = schedules,
+            today = today,
+            previousToday = previousToday,
+            incomingToday = incomingToday,
+        )
+
         store.update {
             it.copy(
                 menuItemIds = menuIds,
                 lastDiscoveryEpochMs = discoveryAt,
-                schedules = schedules.ifEmpty { it.schedules },
+                schedules = resolved,
                 lastError = null,
             )
         }
 
         val fresh = store.readOnce()
         val newToday = scheduleForDate(fresh, today)
-        val newFingerprint = newToday?.let { fingerprint(it) }
-        val changed = previousFingerprint != null &&
-            newFingerprint != null &&
-            previousFingerprint != newFingerprint
+        val changed = ScheduleRefreshPolicy.didTodayChange(previousToday, newToday)
 
         val updatedText = newToday?.updatedAt?.let {
             "%02d:%02d".format(it.hour, it.minute)
@@ -93,11 +106,4 @@ class ScheduleRepository(
 
     fun scheduleForDate(cache: AppCache, date: LocalDate): DaySchedule? =
         parseCached(cache).firstOrNull { it.date == date }
-
-    private fun fingerprint(day: DaySchedule): String {
-        val groups = day.groups.entries.sortedBy { it.key }.joinToString("|") { (g, s) ->
-            "$g:$s"
-        }
-        return "${day.date}|${day.updatedAt}|$groups"
-    }
 }

@@ -5,6 +5,7 @@ import ua.loe.outages.data.api.CityDto
 import ua.loe.outages.data.api.LoeAddressApi
 import ua.loe.outages.data.api.NetworkModule
 import ua.loe.outages.data.api.StreetDto
+import ua.loe.outages.data.api.decodeHydraOrArray
 import ua.loe.outages.data.model.SavedAddress
 import ua.loe.outages.data.store.AppDataStore
 import java.text.Collator
@@ -24,14 +25,24 @@ class AddressRepository(
 ) {
     private val ukCollator = Collator.getInstance(Locale("uk", "UA"))
 
-    suspend fun loadAllCities(): List<CityDto> =
-        api.cities().member.sortedWith(compareBy(ukCollator) { it.name })
+    suspend fun loadAllCities(): List<CityDto> {
+        val json = NetworkModule.json
+        return json.decodeHydraOrArray(api.cities(), CityDto.serializer())
+            .sortedWith(compareBy(ukCollator) { it.name })
+    }
 
-    suspend fun loadStreets(cityId: Int): List<StreetDto> =
-        api.streets(cityId = cityId).member.sortedWith(compareBy(ukCollator) { it.name })
+    suspend fun loadStreets(cityId: Int): List<StreetDto> {
+        val json = NetworkModule.json
+        return json.decodeHydraOrArray(api.streets(cityId = cityId), StreetDto.serializer())
+            .sortedWith(compareBy(ukCollator) { it.name })
+    }
 
     suspend fun loadBuildings(cityId: Int, streetId: Int): List<BuildingOption> {
-        val accounts = api.accounts(cityId = cityId, streetId = streetId).member
+        val json = NetworkModule.json
+        val accounts = json.decodeHydraOrArray(
+            api.accounts(cityId = cityId, streetId = streetId),
+            AccountDto.serializer(),
+        )
         return groupBuildings(accounts)
     }
 

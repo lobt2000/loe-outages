@@ -3,6 +3,8 @@ package ua.loe.outages.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,10 +54,13 @@ class OutageWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val store = AppDataStore(context)
-        val cache = store.cacheFlow.first()
+        val initial = store.cacheFlow.first()
         val repo = ScheduleRepository(store = store)
-        val themeKey = cache.widgetTheme
         provideContent {
+            // Observe DataStore so updateAll() recomposes with fresh cache while a
+            // Glance session is still alive (provideGlance itself is not restarted).
+            val cache by store.cacheFlow.collectAsState(initial)
+            val themeKey = cache.widgetTheme
             GlanceTheme(colors = WidgetTheme.colorProviders(themeKey)) {
                 WidgetContent(context, cache, repo, themeKey)
             }

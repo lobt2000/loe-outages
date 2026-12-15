@@ -5,6 +5,7 @@ import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -63,6 +64,7 @@ class RefreshWorker(
 
     companion object {
         const val UNIQUE = "loe_schedule_refresh"
+        const val UNIQUE_ONCE = "loe_schedule_refresh_once"
 
         fun enqueuePeriodic(context: Context, intervalMinutes: Long = 30) {
             val constraints = Constraints.Builder()
@@ -80,8 +82,12 @@ class RefreshWorker(
         }
 
         fun enqueueNow(context: Context) {
-            WorkManager.getInstance(context)
-                .enqueue(OneTimeWorkRequestBuilder<RefreshWorker>().build())
+            val request = OneTimeWorkRequestBuilder<RefreshWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                UNIQUE_ONCE,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
         }
     }
 }
