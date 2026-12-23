@@ -10,11 +10,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,21 +31,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.launch
 import ua.loe.outages.LoeApp
+import ua.loe.outages.data.parse.DaySchedule
 import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.data.repo.AddressRepository
 import ua.loe.outages.data.repo.ScheduleRepository
+import ua.loe.outages.domain.KyivTime
+import ua.loe.outages.domain.PowerNow
 import ua.loe.outages.domain.PowerStatus
+import ua.loe.outages.domain.formatMinuteOfDay
+import ua.loe.outages.domain.startMinutes
 import ua.loe.outages.ui.components.DayTimeline
+import ua.loe.outages.ui.components.rememberKyivNow
 import ua.loe.outages.ui.theme.OutageRed
 import ua.loe.outages.ui.theme.PrimaryGreen
-import ua.loe.outages.widget.OutageWidget
-import ua.loe.outages.work.OutageReminderScheduler
-import java.time.LocalDate
-import java.time.ZoneId
+import ua.loe.outages.work.LocalChanges
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+
+private val updatedAtFmt = DateTimeFormatter.ofPattern("HH:mm dd.MM.yyyy")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,11 +59,12 @@ fun DetailsScreen(addressId: String, onBack: () -> Unit) {
     val cache by store.cacheFlow.collectAsState(initial = null)
     val repo = remember { ScheduleRepository(store = store) }
     val addressRepo = remember { AddressRepository(store = store) }
-    val kyiv = ZoneId.of("Europe/Kyiv")
     val addr = cache?.addresses?.find { it.id == addressId }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val now = rememberKyivNow()
     var confirmDelete by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -69,6 +77,9 @@ fun DetailsScreen(addressId: String, onBack: () -> Unit) {
                 },
                 actions = {
                     if (addr != null) {
+                        IconButton(onClick = { renaming = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Перейменувати")
+                        }
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(Icons.Default.Delete, contentDescription = "Видалити", tint = OutageRed)
                         }
@@ -77,15 +88,17 @@ fun DetailsScreen(addressId: String, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        if (addr == null || cache == null) {
+        val data = cache
+        if (addr == null || data == null) {
             Text("Адресу не знайдено", Modifier.padding(padding).padding(16.dp))
             return@Scaffold
         }
-        val today = LocalDate.now(kyiv)
-        val schedToday = repo.scheduleForDate(cache!!, today)
-        val schedTomorrow = repo.scheduleForDate(cache!!, today.plusDays(1))
-        val statusToday = addr.group?.let { schedToday?.groups?.get(it) }
-        val statusTomorrow = addr.group?.let { schedTomorrow?.groups?.get(it) }
+        val todayDate = remember(now) { KyivTime.today() }
+        val days = remember(data) { repo.schedulesByDate(data) }
+        val schedToday = days[todayDate]
+        val schedTomorrow = days[todayDate.plusDays(1)]
+        val statusToday = schedToday?.statusOf(addr.group)
+        val power = PowerStatus.evaluate(statusToday, now)
 
         Column(
             Modifier
@@ -97,40 +110,21 @@ fun DetailsScreen(addressId: String, onBack: () -> Unit) {
             Text("вул. ${addr.streetName}, ${addr.buildingName}")
             Text("Група ${addr.group ?: "—"}", color = MaterialTheme.colorScheme.secondary)
             Text(
-                PowerStatus.statusHeadline(PowerStatus.evaluate(if (addr.group == null) null else statusToday)),
-                color = PrimaryGreen,
+                PowerStatus.statusHeadline(power),
+                color = if (power is PowerNow.OffUntil) OutageRed else PrimaryGreen,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(top = 12.dp),
             )
 
-            Text("Сьогодні", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-            when {
-                schedToday == null -> Text("Немає даних на сьогодні", color = OutageRed)
-                statusToday is GroupStatus.Unknown -> Text("Не вдалося розібрати графік — відкрийте сайт", color = OutageRed)
-                else -> {
-                    DayTimeline(statusToday)
-                    IntervalList(statusToday)
-                    schedToday.updatedAt?.let {
-                        Text(
-                            "станом на ${it.format(DateTimeFormatter.ofPattern("HH:mm dd.MM.yyyy"))}",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
-            }
-
+            DaySection("Сьогодні", schedToday, addr.group, now, missingText = "Немає даних на сьогодні")
             if (schedTomorrow != null) {
-                Text("Завтра", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-                DayTimeline(statusTomorrow)
-                IntervalList(statusTomorrow)
+                // The "now" marker is meaningless for tomorrow; park it at midnight.
+                DaySection("Завтра", schedTomorrow, addr.group, LocalTime.MIDNIGHT, missingText = null)
             }
 
             TextButton(
                 onClick = {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://poweron.loe.lviv.ua/")),
-                    )
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://poweron.loe.lviv.ua/")))
                 },
                 modifier = Modifier.padding(top = 16.dp),
             ) { Text("Відкрити сайт") }
@@ -147,8 +141,7 @@ fun DetailsScreen(addressId: String, onBack: () -> Unit) {
                     onClick = {
                         scope.launch {
                             addressRepo.deleteAddress(addr.id)
-                            OutageWidget().updateAll(context)
-                            OutageReminderScheduler.rescheduleAll(context)
+                            LocalChanges.apply(context)
                             confirmDelete = false
                             onBack()
                         }
@@ -160,6 +153,59 @@ fun DetailsScreen(addressId: String, onBack: () -> Unit) {
             },
         )
     }
+
+    if (renaming && addr != null) {
+        var label by remember { mutableStateOf(addr.label) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Назва адреси") },
+            text = {
+                OutlinedTextField(value = label, onValueChange = { label = it }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = label.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            addressRepo.renameAddress(addr.id, label.trim())
+                            LocalChanges.apply(context)
+                            renaming = false
+                        }
+                    },
+                ) { Text("Зберегти") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renaming = false }) { Text("Скасувати") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DaySection(
+    title: String,
+    schedule: DaySchedule?,
+    group: String?,
+    now: LocalTime,
+    missingText: String?,
+) {
+    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
+    val status = schedule?.statusOf(group)
+    when {
+        schedule == null -> missingText?.let { Text(it, color = OutageRed) }
+        status is GroupStatus.Unknown -> Text("Не вдалося розібрати графік — відкрийте сайт", color = OutageRed)
+        else -> {
+            DayTimeline(status, now = now)
+            IntervalList(status)
+            schedule.updatedAt?.let {
+                Text(
+                    "станом на ${it.format(updatedAtFmt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -167,9 +213,7 @@ private fun IntervalList(status: GroupStatus?) {
     when (status) {
         is GroupStatus.PowerOn -> Text("Електроенергія є.")
         is GroupStatus.Outages -> status.intervals.forEach { iv ->
-            val end = if (iv.endMinutes >= 1440) "24:00" else
-                "%02d:%02d".format(iv.endMinutes / 60, iv.endMinutes % 60)
-            Text("Немає з ${"%02d:%02d".format(iv.start.hour, iv.start.minute)} до $end")
+            Text("Немає з ${formatMinuteOfDay(iv.startMinutes)} до ${formatMinuteOfDay(iv.endMinutes)}")
         }
         is GroupStatus.Unknown -> Text(status.rawText, color = OutageRed)
         null -> Text("Немає даних")

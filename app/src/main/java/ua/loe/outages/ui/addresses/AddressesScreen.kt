@@ -37,23 +37,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.launch
 import ua.loe.outages.LoeApp
 import ua.loe.outages.data.model.AppCache
 import ua.loe.outages.data.model.SavedAddress
+import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.data.repo.AddressRepository
 import ua.loe.outages.data.repo.ScheduleRepository
+import ua.loe.outages.domain.KyivTime
+import ua.loe.outages.domain.PowerNow
 import ua.loe.outages.domain.PowerStatus
 import ua.loe.outages.ui.components.DayTimeline
+import ua.loe.outages.ui.components.rememberKyivNow
 import ua.loe.outages.ui.theme.OutageRed
 import ua.loe.outages.ui.theme.PrimaryGreen
-import ua.loe.outages.widget.OutageWidget
-import ua.loe.outages.work.OutageReminderScheduler
+import ua.loe.outages.work.LocalChanges
 import ua.loe.outages.work.RefreshWorker
-import java.time.LocalDate
-import java.time.ZoneId
+import java.time.LocalTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,12 +66,19 @@ fun AddressesScreen(
 ) {
     val store = LoeApp.instance.dataStore
     val cache by store.cacheFlow.collectAsState(initial = AppCache())
-    val kyiv = ZoneId.of("Europe/Kyiv")
     val repo = remember { ScheduleRepository(store = store) }
     val addressRepo = remember { AddressRepository(store = store) }
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
+    val now = rememberKyivNow()
     var pendingDelete by remember { mutableStateOf<SavedAddress?>(null) }
+
+    fun move(id: String, delta: Int) {
+        scope.launch {
+            addressRepo.moveAddress(id, delta)
+            LocalChanges.apply(context)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -81,9 +90,7 @@ fun AddressesScreen(
                     actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
                 actions = {
-                    IconButton(onClick = {
-                        RefreshWorker.enqueueNow(LoeApp.instance)
-                    }) {
+                    IconButton(onClick = { RefreshWorker.enqueueNow(context) }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Оновити")
                     }
                     IconButton(onClick = onSettings) {
@@ -102,9 +109,10 @@ fun AddressesScreen(
             }
         },
     ) { padding ->
-        val data = cache
-        val addresses = data.addresses
-        val today = repo.scheduleForDate(data, LocalDate.now(kyiv))
+        val addresses = cache.addresses
+        // `now` is read here so the date rolls over at midnight too.
+        val todayDate = remember(now) { KyivTime.today() }
+        val today = remember(cache, todayDate) { repo.scheduleForDate(cache, todayDate) }
         if (addresses.isEmpty()) {
             Column(
                 Modifier
@@ -125,7 +133,7 @@ fun AddressesScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            data.lastError?.let { err ->
+            cache.lastError?.let { err ->
                 item {
                     Text("Помилка оновлення: $err", color = OutageRed, style = MaterialTheme.typography.bodySmall)
                 }
@@ -133,37 +141,14 @@ fun AddressesScreen(
             itemsIndexed(addresses, key = { _, a -> a.id }) { index, addr ->
                 AddressCard(
                     addr = addr,
-                    status = today?.groups?.get(addr.group),
+                    status = today?.statusOf(addr.group),
+                    now = now,
                     canMoveUp = index > 0,
                     canMoveDown = index < addresses.lastIndex,
                     onOpen = onOpen,
                     onDelete = { pendingDelete = addr },
-                    onMoveUp = {
-                        scope.launch {
-                            val list = addresses.toMutableList()
-                            val i = list.indexOfFirst { it.id == addr.id }
-                            if (i > 0) {
-                                val tmp = list[i - 1]
-                                list[i - 1] = list[i]
-                                list[i] = tmp
-                                addressRepo.updateAddresses(list)
-                                OutageWidget().updateAll(context)
-                            }
-                        }
-                    },
-                    onMoveDown = {
-                        scope.launch {
-                            val list = addresses.toMutableList()
-                            val i = list.indexOfFirst { it.id == addr.id }
-                            if (i in 0 until list.lastIndex) {
-                                val tmp = list[i + 1]
-                                list[i + 1] = list[i]
-                                list[i] = tmp
-                                addressRepo.updateAddresses(list)
-                                OutageWidget().updateAll(context)
-                            }
-                        }
-                    },
+                    onMoveUp = { move(addr.id, -1) },
+                    onMoveDown = { move(addr.id, +1) },
                 )
             }
         }
@@ -179,8 +164,7 @@ fun AddressesScreen(
                     onClick = {
                         scope.launch {
                             addressRepo.deleteAddress(addr.id)
-                            OutageWidget().updateAll(context)
-                            OutageReminderScheduler.rescheduleAll(context)
+                            LocalChanges.apply(context)
                             pendingDelete = null
                         }
                     },
@@ -196,7 +180,8 @@ fun AddressesScreen(
 @Composable
 private fun AddressCard(
     addr: SavedAddress,
-    status: ua.loe.outages.data.parse.GroupStatus?,
+    status: GroupStatus?,
+    now: LocalTime,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onOpen: (String) -> Unit,
@@ -204,7 +189,7 @@ private fun AddressCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
 ) {
-    val now = PowerStatus.evaluate(if (addr.group == null) null else status)
+    val power = PowerStatus.evaluate(status, now)
     Column(
         Modifier
             .fillMaxWidth()
@@ -246,15 +231,12 @@ private fun AddressCard(
         }
         Column(Modifier.clickable { onOpen(addr.id) }) {
             if (addr.group != null) {
-                DayTimeline(status = status, modifier = Modifier.padding(top = 8.dp))
+                DayTimeline(status = status, now = now, modifier = Modifier.padding(top = 8.dp))
             }
             Text(
-                PowerStatus.statusHeadline(now),
+                PowerStatus.statusHeadline(power),
                 style = MaterialTheme.typography.bodyMedium,
-                color = when (now) {
-                    is ua.loe.outages.domain.PowerNow.OffUntil -> OutageRed
-                    else -> PrimaryGreen
-                },
+                color = if (power is PowerNow.OffUntil) OutageRed else PrimaryGreen,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }

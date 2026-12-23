@@ -6,9 +6,6 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface LoeAddressApi {
-    @GET("pw_otgs")
-    suspend fun otgs(@Query("pagination") pagination: Boolean = false): JsonElement
-
     @GET("pw_cities")
     suspend fun cities(
         @Query("pagination") pagination: Boolean = false,

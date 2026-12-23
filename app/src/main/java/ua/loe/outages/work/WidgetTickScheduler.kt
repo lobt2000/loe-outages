@@ -10,39 +10,37 @@ import androidx.work.WorkerParameters
 import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.data.repo.ScheduleRepository
 import ua.loe.outages.data.store.AppDataStore
+import ua.loe.outages.domain.KyivTime
+import ua.loe.outages.domain.MINUTES_PER_DAY
+import ua.loe.outages.domain.minuteOfDay
+import ua.loe.outages.domain.startMinutes
 import ua.loe.outages.widget.OutageWidget
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
+/** Redraws the widget exactly when a status boundary (outage start/end, or midnight) is crossed. */
 object WidgetTickScheduler {
     private const val UNIQUE = "loe_widget_tick"
-    private val kyiv = ZoneId.of("Europe/Kyiv")
 
     suspend fun scheduleNext(context: Context, store: AppDataStore) {
         val cache = store.readOnce()
-        val repo = ScheduleRepository(store = store)
-        val today = repo.scheduleForDate(cache, LocalDate.now(kyiv)) ?: return
-        val now = LocalTime.now(kyiv)
-        val nowMin = now.hour * 60 + now.minute
+        val nowMin = KyivTime.now().minuteOfDay
+        val today = ScheduleRepository(store = store).scheduleForDate(cache, KyivTime.today())
 
-        val nextBoundary = cache.addresses.mapNotNull { it.group }
-            .mapNotNull { g -> today.groups[g] }
-            .filterIsInstance<GroupStatus.Outages>()
+        val boundaries = cache.addresses
+            .mapNotNull { today?.statusOf(it.group) as? GroupStatus.Outages }
             .flatMap { it.intervals }
-            .flatMap { listOf(it.start.hour * 60 + it.start.minute, it.endMinutes.coerceAtMost(1439)) }
-            .filter { it > nowMin }
-            .minOrNull() ?: return
+            .flatMap { listOf(it.startMinutes, it.endMinutes) }
 
-        val delayMin = (nextBoundary - nowMin).toLong().coerceAtLeast(1)
-        val req = OneTimeWorkRequestBuilder<WidgetTickWorker>()
-            .setInitialDelay(delayMin, TimeUnit.MINUTES)
-            .build()
+        // Midnight is always a boundary: "today" changes and tomorrow's schedule becomes current.
+        val next = (boundaries + MINUTES_PER_DAY).filter { it > nowMin }.min()
+        val delayMin = (next - nowMin).toLong().coerceAtLeast(1)
+
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE,
             ExistingWorkPolicy.REPLACE,
-            req,
+            OneTimeWorkRequestBuilder<WidgetTickWorker>()
+                .setInitialDelay(delayMin, TimeUnit.MINUTES)
+                .build(),
         )
     }
 }

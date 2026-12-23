@@ -14,10 +14,30 @@ object ScheduleParser {
     )
     private val groupLine = Regex("""Група\s+(\d\.\d)\.?\s*(.+)""", RegexOption.IGNORE_CASE)
     private val intervalRe = Regex("""з\s*(\d{1,2}:\d{2})\s*до\s*(\d{1,2}:\d{2})""", RegexOption.IGNORE_CASE)
+    private val yeWord = Regex("""\bє\b|\bє\.""")
+    private val brRe = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+    private val closeBlockRe = Regex("</(?:p|div)>", RegexOption.IGNORE_CASE)
+    private val anyTagRe = Regex("<[^>]+>")
+    private val spacesRe = Regex("[ \\t\\xA0]+")
+    private val blankLinesRe = Regex("\\n{2,}")
     private val dateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     private val timeFmt = DateTimeFormatter.ofPattern("H:mm")
 
     class ParseException(message: String) : Exception(message)
+
+    /** Small LRU of successful parses: the same few HTML payloads are re-read on every UI/widget/worker pass. */
+    private const val MEMO_SIZE = 8
+    private val memo = object : LinkedHashMap<String, DaySchedule>(MEMO_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DaySchedule>?) = size > MEMO_SIZE
+    }
+
+    /** Memoized, non-throwing variant of [parse]. */
+    fun parseOrNull(rawHtml: String): DaySchedule? {
+        synchronized(memo) { memo[rawHtml]?.let { return it } }
+        val parsed = runCatching { parse(rawHtml) }.getOrNull() ?: return null
+        synchronized(memo) { memo[rawHtml] = parsed }
+        return parsed
+    }
 
     fun parse(rawHtml: String): DaySchedule {
         if (rawHtml.isBlank()) throw ParseException("Порожній rawHtml")
@@ -49,24 +69,20 @@ object ScheduleParser {
     private fun parseGroupBody(body: String): GroupStatus {
         val lower = body.lowercase()
         val hasNema = lower.contains("немає") || lower.contains("немаe") // tolerate latin e
-        val hasYe = Regex("""\bє\b|\bє\.""").containsMatchIn(lower) ||
-            lower.contains("електроенергія є") ||
-            (lower.contains(" є") && !hasNema)
 
         if (hasNema) {
             val intervals = intervalRe.findAll(body).map { m ->
                 val start = LocalTime.parse(m.groupValues[1], timeFmt)
-                val endMinutes = parseEndMinutes(m.groupValues[2])
-                normalizeInterval(start, endMinutes)
-            }.flatten().sortedBy { it.start.toSecondOfDay() }.toList()
+                normalizeInterval(start, parseEndMinutes(m.groupValues[2]))
+            }.sortedBy { it.start.toSecondOfDay() }.toList()
                 .let { mergeIntervals(it) }
             return if (intervals.isEmpty()) GroupStatus.Unknown(body) else GroupStatus.Outages(intervals)
         }
 
-        if (hasYe || lower.contains("електроенергія є")) {
-            return GroupStatus.PowerOn
-        }
-        return GroupStatus.Unknown(body)
+        val hasYe = yeWord.containsMatchIn(lower) ||
+            lower.contains("електроенергія є") ||
+            lower.contains(" є")
+        return if (hasYe) GroupStatus.PowerOn else GroupStatus.Unknown(body)
     }
 
     private fun parseEndMinutes(raw: String): Int {
@@ -75,14 +91,10 @@ object ScheduleParser {
         return t.hour * 60 + t.minute
     }
 
-    private fun normalizeInterval(start: LocalTime, endMinutes: Int): List<Interval> {
+    /** An interval that crosses midnight keeps only today's portion. */
+    private fun normalizeInterval(start: LocalTime, endMinutes: Int): Interval {
         val startMin = start.hour * 60 + start.minute
-        return if (endMinutes < startMin) {
-            // crosses midnight → keep today portion only
-            listOf(Interval(start, 1440))
-        } else {
-            listOf(Interval(start, endMinutes))
-        }
+        return Interval(start, if (endMinutes < startMin) 1440 else endMinutes)
     }
 
     private fun mergeIntervals(sorted: List<Interval>): List<Interval> {
@@ -105,15 +117,14 @@ object ScheduleParser {
     }
 
     private fun stripHtml(html: String): String {
-        var s = html
-            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("</div>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("<[^>]+>"), "\n")
-        s = decodeEntities(s)
-        s = s.replace(Regex("[ \\t\\xA0]+"), " ")
-        s = s.replace(Regex("\\n{2,}"), "\n")
-        return s.trim()
+        val s = html
+            .replace(brRe, "\n")
+            .replace(closeBlockRe, "\n")
+            .replace(anyTagRe, "\n")
+        return decodeEntities(s)
+            .replace(spacesRe, " ")
+            .replace(blankLinesRe, "\n")
+            .trim()
     }
 
     private fun decodeEntities(s: String): String =

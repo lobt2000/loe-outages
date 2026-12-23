@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import ua.loe.outages.MainActivity
@@ -14,11 +13,12 @@ import ua.loe.outages.R
 object OutageNotifier {
     const val CHANNEL_ID = "loe_alerts"
     private const val ID_SCHEDULE = 1001
-    private const val ID_GROUP_BASE = 2000
-    private const val ID_REMINDER_BASE = 3000
+    // Non-overlapping ranges: each base + (hash and 0x0FFF) spans 4096 ids.
+    private const val ID_GROUP_BASE = 10_000
+    private const val ID_REMINDER_BASE = 20_000
+    private const val ID_MASK = 0x0FFF
 
     fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = context.getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -52,7 +52,7 @@ object OutageNotifier {
         val toTxt = to ?: "не входить"
         show(
             context = context,
-            id = ID_GROUP_BASE + (addressId.hashCode() and 0x0FFF),
+            id = ID_GROUP_BASE + (addressId.hashCode() and ID_MASK),
             title = "Зміна групи · $label",
             body = "Була $fromTxt → стала $toTxt",
             addressId = addressId,
@@ -68,7 +68,7 @@ object OutageNotifier {
     ) {
         show(
             context = context,
-            id = ID_REMINDER_BASE + (notifKey.hashCode() and 0x0FFF),
+            id = ID_REMINDER_BASE + (notifKey.hashCode() and ID_MASK),
             title = "Через 30 хв відключення",
             body = "$label · до $untilText",
             addressId = addressId,

@@ -40,12 +40,11 @@ import ua.loe.outages.data.model.SavedAddress
 import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.data.repo.ScheduleRepository
 import ua.loe.outages.data.store.AppDataStore
+import ua.loe.outages.domain.KyivTime
 import ua.loe.outages.domain.PowerNow
 import ua.loe.outages.domain.PowerStatus
-import ua.loe.outages.ui.components.formatInterval
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import ua.loe.outages.domain.formatInterval
+import ua.loe.outages.domain.formatTime
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -83,16 +82,11 @@ private fun WidgetContent(
     val sizeScale = min(size.width.value / 200f, size.height.value / 120f)
         .coerceIn(1f, 1.35f)
 
-    val kyiv = ZoneId.of("Europe/Kyiv")
-    val today = LocalDate.now(kyiv)
+    val today = KyivTime.today()
     val schedule = repo.scheduleForDate(cache, today)
     val tall = size.height >= 140.dp
     val addresses = cache.addresses.take(if (tall) 4 else 1)
-    val firstId = addresses.firstOrNull()?.id
-    val openIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        if (firstId != null) putExtra(MainActivity.EXTRA_ADDRESS_ID, firstId)
-    }
+    val updated = schedule?.updatedAt?.toLocalTime()?.let(::formatTime)
 
     val stale = schedule == null || schedule.date != today
     val padH = 12.dp
@@ -110,7 +104,7 @@ private fun WidgetContent(
             .fillMaxSize()
             .background(bg)
             .padding(horizontal = padH, vertical = padV)
-            .clickable(actionStartActivity(openIntent)),
+            .clickable(actionStartActivity(openAppIntent(context, addresses.firstOrNull()?.id))),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -137,9 +131,10 @@ private fun WidgetContent(
                 addresses.forEachIndexed { index, addr ->
                     if (index > 0) Spacer(GlanceModifier.height(10.dp))
                     AddressBlock(
+                        context = context,
                         addr = addr,
-                        status = schedule?.groups?.get(addr.group),
-                        updated = schedule?.updatedAt?.format(DateTimeFormatter.ofPattern("HH:mm")),
+                        status = schedule?.statusOf(addr.group),
+                        updated = updated,
                         green = green,
                         red = red,
                         on = on,
@@ -157,6 +152,7 @@ private fun WidgetContent(
 
 @Composable
 private fun AddressBlock(
+    context: Context,
     addr: SavedAddress,
     status: GroupStatus?,
     updated: String?,
@@ -169,14 +165,17 @@ private fun AddressBlock(
     showTimeline: Boolean,
     compact: Boolean,
 ) {
-    val evaluated = PowerStatus.evaluate(if (addr.group == null) null else status)
+    val evaluated = PowerStatus.evaluate(status)
     val color = if (evaluated is PowerNow.OffUntil) red else green
     val titleSize = if (compact) 12f else 13f
     val statusSize = if (compact) 16f else 15f
     val metaSize = 11f
 
     Column(
-        modifier = GlanceModifier.fillMaxWidth(),
+        // Each block opens its own address rather than always the first one.
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .clickable(actionStartActivity(openAppIntent(context, addr.id))),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -245,6 +244,12 @@ private fun CenteredText(
         maxLines = 1,
     )
 }
+
+private fun openAppIntent(context: Context, addressId: String?): Intent =
+    Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (addressId != null) putExtra(MainActivity.EXTRA_ADDRESS_ID, addressId)
+    }
 
 private fun scaled(baseSp: Float, scale: Float): TextUnit =
     (baseSp * scale).coerceIn(10f, 20f).sp

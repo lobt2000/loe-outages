@@ -6,7 +6,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import ua.loe.outages.data.parse.GroupStatus
-import ua.loe.outages.ui.components.formatInterval
+import ua.loe.outages.domain.KyivTime
+import ua.loe.outages.domain.formatInterval
+import ua.loe.outages.domain.minuteOfDay
+import ua.loe.outages.domain.startMinutes
 import java.time.LocalTime
 
 object TimelineBitmap {
@@ -15,7 +18,7 @@ object TimelineBitmap {
         status: GroupStatus?,
         width: Int = 720,
         height: Int = 56,
-        now: LocalTime = LocalTime.now(),
+        now: LocalTime = KyivTime.now(),
         onColor: Int = 0xFFC5D5CC.toInt(),
         offColor: Int = 0xE6C0392B.toInt(),
         nowColor: Int = 0xFF1B4F72.toInt(),
@@ -35,7 +38,7 @@ object TimelineBitmap {
         val intervals = (status as? GroupStatus.Outages)?.intervals.orEmpty()
         paint.color = offColor
         for (iv in intervals) {
-            val startX = (minutes(iv.start) / 1440f) * width
+            val startX = (iv.startMinutes / 1440f) * width
             val endX = (iv.endMinutes.coerceAtMost(1440) / 1440f) * width
             canvas.drawRoundRect(
                 RectF(startX, barTop, endX.coerceAtLeast(startX + 3f), barBottom),
@@ -50,7 +53,7 @@ object TimelineBitmap {
         paint.textAlign = Paint.Align.CENTER
         val textY = height - 6f
         for (iv in intervals) {
-            val startFrac = minutes(iv.start) / 1440f
+            val startFrac = iv.startMinutes / 1440f
             val endFrac = iv.endMinutes.coerceAtMost(1440) / 1440f
             val midX = ((startFrac + endFrac) / 2f) * width
             val label = formatInterval(iv)
@@ -59,13 +62,11 @@ object TimelineBitmap {
             canvas.drawText(label, cx, textY, paint)
         }
 
-        val nowX = (minutes(now) / 1440f) * width
+        val nowX = (now.minuteOfDay / 1440f) * width
         paint.color = nowColor
         paint.strokeWidth = 4f
         paint.style = Paint.Style.STROKE
         canvas.drawLine(nowX, 0f, nowX, barBottom, paint)
         return bmp
     }
-
-    private fun minutes(t: LocalTime) = t.hour * 60 + t.minute
 }

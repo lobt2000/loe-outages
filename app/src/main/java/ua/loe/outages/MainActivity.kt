@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import ua.loe.outages.ui.LoeNav
 import ua.loe.outages.ui.theme.LoeTheme
-import ua.loe.outages.widget.OutageWidget
-import ua.loe.outages.work.OutageReminderScheduler
+import ua.loe.outages.work.LocalChanges
 
 class MainActivity : ComponentActivity() {
     private val notifPermission = registerForActivityResult(
@@ -29,14 +27,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         lifecycleScope.launch {
-            OutageWidget().updateAll(this@MainActivity)
-            val cache = LoeApp.instance.dataStore.readOnce()
-            if (cache.notificationsEnabled) {
-                OutageReminderScheduler.rescheduleAll(this@MainActivity)
+            LocalChanges.apply(this@MainActivity)
+            if (LoeApp.instance.dataStore.readOnce().notificationsEnabled) {
                 maybeRequestNotifications()
             }
         }
-        val openAddressId = intent?.getStringExtra(EXTRA_ADDRESS_ID)
+        // Only on a fresh launch: after rotation the nav back stack is already restored.
+        val openAddressId = if (savedInstanceState == null) intent?.getStringExtra(EXTRA_ADDRESS_ID) else null
         setContent {
             LoeTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

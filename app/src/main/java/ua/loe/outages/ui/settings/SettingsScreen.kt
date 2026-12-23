@@ -55,12 +55,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     ) { granted ->
         scope.launch {
             store.update { it.copy(notificationsEnabled = granted) }
-            if (granted) {
-                OutageNotifier.ensureChannel(context)
-                OutageReminderScheduler.rescheduleAll(context)
-            } else {
-                OutageReminderScheduler.rescheduleAll(context)
-            }
+            if (granted) OutageNotifier.ensureChannel(context)
+            OutageReminderScheduler.rescheduleAll(context)
         }
     }
 
@@ -132,7 +128,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         onClick = {
                             scope.launch {
                                 store.update { it.copy(refreshIntervalMinutes = m) }
-                                RefreshWorker.enqueuePeriodic(LoeApp.instance, m.toLong())
+                                RefreshWorker.enqueuePeriodic(context, m.toLong())
                             }
                         },
                         label = { Text("$m хв") },

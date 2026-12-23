@@ -12,10 +12,18 @@ import java.text.Collator
 import java.util.Locale
 import java.util.UUID
 
+/** Value the LOE API uses for accounts that are not part of any outage group. */
+const val NOT_IN_SCHEDULE_GROUP = "Не входить"
+
+fun String.isNotInSchedule(): Boolean = equals(NOT_IN_SCHEDULE_GROUP, ignoreCase = true)
+
 data class BuildingOption(
     val name: String,
     val groups: List<GroupCount>,
-)
+) {
+    /** Groups excluding the "not in schedule" marker, most common first. */
+    val realGroups: List<GroupCount> get() = groups.filterNot { it.group.isNotInSchedule() }
+}
 
 data class GroupCount(val group: String, val count: Int)
 
@@ -23,28 +31,27 @@ class AddressRepository(
     private val api: LoeAddressApi = NetworkModule.addressApi,
     private val store: AppDataStore,
 ) {
-    private val ukCollator = Collator.getInstance(Locale("uk", "UA"))
+    private val ukLocale = Locale("uk", "UA")
+    private val ukCollator = Collator.getInstance(ukLocale)
+    private val naturalChunks = Regex("""(\d+)|(\D+)""")
 
-    suspend fun loadAllCities(): List<CityDto> {
-        val json = NetworkModule.json
-        return json.decodeHydraOrArray(api.cities(), CityDto.serializer())
+    private val json get() = NetworkModule.json
+
+    suspend fun loadAllCities(): List<CityDto> =
+        json.decodeHydraOrArray(api.cities(), CityDto.serializer())
             .sortedWith(compareBy(ukCollator) { it.name })
-    }
 
-    suspend fun loadStreets(cityId: Int): List<StreetDto> {
-        val json = NetworkModule.json
-        return json.decodeHydraOrArray(api.streets(cityId = cityId), StreetDto.serializer())
+    suspend fun loadStreets(cityId: Int): List<StreetDto> =
+        json.decodeHydraOrArray(api.streets(cityId = cityId), StreetDto.serializer())
             .sortedWith(compareBy(ukCollator) { it.name })
-    }
 
-    suspend fun loadBuildings(cityId: Int, streetId: Int): List<BuildingOption> {
-        val json = NetworkModule.json
-        val accounts = json.decodeHydraOrArray(
-            api.accounts(cityId = cityId, streetId = streetId),
-            AccountDto.serializer(),
+    suspend fun loadBuildings(cityId: Int, streetId: Int): List<BuildingOption> =
+        groupBuildings(
+            json.decodeHydraOrArray(
+                api.accounts(cityId = cityId, streetId = streetId),
+                AccountDto.serializer(),
+            ),
         )
-        return groupBuildings(accounts)
-    }
 
     fun groupBuildings(accounts: List<AccountDto>): List<BuildingOption> {
         val byBuilding = accounts
@@ -59,7 +66,7 @@ class AddressRepository(
                 .map { GroupCount(it.key, it.value) }
                 .sortedByDescending { it.count }
             BuildingOption(name, groups)
-        }.sortedWith(compareBy(naturalBuildingComparator(), { it.name }))
+        }.sortedWith(compareBy(naturalBuildingComparator) { it.name })
     }
 
     suspend fun saveAddress(address: SavedAddress) {
@@ -68,8 +75,32 @@ class AddressRepository(
         }
     }
 
-    suspend fun updateAddresses(addresses: List<SavedAddress>) {
-        store.update { it.copy(addresses = addresses) }
+    /** Moves an address up (delta < 0) or down (delta > 0), reading the list inside the transaction. */
+    suspend fun moveAddress(id: String, delta: Int) {
+        store.update { cache ->
+            val list = cache.addresses.toMutableList()
+            val from = list.indexOfFirst { it.id == id }
+            val to = from + delta
+            if (from < 0 || to !in list.indices) return@update cache
+            list.add(to, list.removeAt(from))
+            cache.copy(addresses = list)
+        }
+    }
+
+    /**
+     * Writes only the group fields of [checked] by id, so adds/deletes/renames made
+     * while a recheck was on the network are not overwritten.
+     */
+    suspend fun applyGroupChecks(checked: List<SavedAddress>) {
+        if (checked.isEmpty()) return
+        val byId = checked.associateBy { it.id }
+        store.update { cache ->
+            cache.copy(
+                addresses = cache.addresses.map { cur ->
+                    byId[cur.id]?.let { cur.copy(group = it.group, groupCheckedAtEpochMs = it.groupCheckedAtEpochMs) } ?: cur
+                },
+            )
+        }
     }
 
     suspend fun deleteAddress(id: String) {
@@ -103,13 +134,13 @@ class AddressRepository(
         streetId = street.id,
         streetName = street.name,
         buildingName = building,
-        group = group?.takeUnless { it.equals("Не входить", ignoreCase = true) },
+        group = group?.takeUnless { it.isNotInSchedule() },
         groupCheckedAtEpochMs = System.currentTimeMillis(),
     )
 
-    private fun naturalBuildingComparator(): Comparator<String> = Comparator { a, b ->
-        val ra = Regex("""(\d+)|(\D+)""").findAll(a.lowercase(Locale("uk", "UA"))).map { it.value }.toList()
-        val rb = Regex("""(\d+)|(\D+)""").findAll(b.lowercase(Locale("uk", "UA"))).map { it.value }.toList()
+    private val naturalBuildingComparator: Comparator<String> = Comparator { a, b ->
+        val ra = naturalChunks.findAll(a.lowercase(ukLocale)).map { it.value }.toList()
+        val rb = naturalChunks.findAll(b.lowercase(ukLocale)).map { it.value }.toList()
         val n = minOf(ra.size, rb.size)
         for (i in 0 until n) {
             val x = ra[i]

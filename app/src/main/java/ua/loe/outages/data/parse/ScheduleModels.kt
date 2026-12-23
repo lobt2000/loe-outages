@@ -8,7 +8,10 @@ data class DaySchedule(
     val date: LocalDate,
     val updatedAt: LocalDateTime?,
     val groups: Map<String, GroupStatus>,
-)
+) {
+    /** Status for a saved address's group; null when the address has no group or the group is absent. */
+    fun statusOf(group: String?): GroupStatus? = group?.let { groups[it] }
+}
 
 sealed interface GroupStatus {
     data object PowerOn : GroupStatus
@@ -17,7 +20,4 @@ sealed interface GroupStatus {
 }
 
 /** endMinutes is minutes from midnight, 0..1440 (24:00 → 1440). */
-data class Interval(val start: LocalTime, val endMinutes: Int) {
-    val end: LocalTime
-        get() = if (endMinutes >= 1440) LocalTime.MIDNIGHT else LocalTime.ofSecondOfDay((endMinutes % 1440) * 60L)
-}
+data class Interval(val start: LocalTime, val endMinutes: Int)

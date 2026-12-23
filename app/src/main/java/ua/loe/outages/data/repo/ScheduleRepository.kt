@@ -1,5 +1,10 @@
 package ua.loe.outages.data.repo
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ua.loe.outages.data.api.LoeScheduleApi
 import ua.loe.outages.data.api.MenuDto
 import ua.loe.outages.data.api.NetworkModule
@@ -9,8 +14,9 @@ import ua.loe.outages.data.model.CachedSchedule
 import ua.loe.outages.data.parse.DaySchedule
 import ua.loe.outages.data.parse.ScheduleParser
 import ua.loe.outages.data.store.AppDataStore
+import ua.loe.outages.domain.KyivTime
+import ua.loe.outages.domain.formatTime
 import java.time.LocalDate
-import java.time.ZoneId
 
 data class RefreshOutcome(
     val scheduleChanged: Boolean,
@@ -21,63 +27,60 @@ class ScheduleRepository(
     private val api: LoeScheduleApi = NetworkModule.scheduleApi,
     private val store: AppDataStore,
 ) {
-    private val kyiv = ZoneId.of("Europe/Kyiv")
+    suspend fun refresh(forceDiscovery: Boolean = false): Result<RefreshOutcome> =
+        // Periodic and one-off workers can overlap; serialize them in-process.
+        refreshLock.withLock { runCatching { doRefresh(forceDiscovery) } }
+            .onFailure { e -> store.update { it.copy(lastError = e.message ?: e.toString()) } }
 
-    suspend fun refresh(forceDiscovery: Boolean = false): Result<RefreshOutcome> = runCatching {
+    private suspend fun doRefresh(forceDiscovery: Boolean): RefreshOutcome {
         val cache = store.readOnce()
-        val today = LocalDate.now(kyiv)
+        val today = KyivTime.today()
         val previousToday = scheduleForDate(cache, today)
 
         val now = System.currentTimeMillis()
         val needDiscovery = forceDiscovery ||
             cache.menuItemIds.isEmpty() ||
-            now - cache.lastDiscoveryEpochMs > 6L * 60 * 60 * 1000
+            now - cache.lastDiscoveryEpochMs > DISCOVERY_TTL_MS
 
-        var menuIds = cache.menuItemIds
-        var discoveryAt = cache.lastDiscoveryEpochMs
-        if (needDiscovery) {
-            val menus = NetworkModule.json.decodeHydraOrArray(
-                api.menus(cacheBust = NetworkModule.cacheBustParam()),
-                MenuDto.serializer(),
-            )
-            val items = menus.firstOrNull()?.menuItems.orEmpty()
-            menuIds = items
-                .filter { it.children.isEmpty() && !it.name.equals("Arhiv", ignoreCase = true) }
-                .map { it.id }
-            discoveryAt = now
+        val menuIds = if (needDiscovery) discoverMenuItemIds() else cache.menuItemIds
+        val discoveryAt = if (needDiscovery) now else cache.lastDiscoveryEpochMs
+
+        val fetched = coroutineScope {
+            menuIds.map { id ->
+                async {
+                    runCatching { api.menuItem(id, cacheBust = NetworkModule.cacheBustParam()) }
+                        .getOrNull()
+                        ?.let { item -> id to item.rawHtml.orEmpty() }
+                }
+            }.awaitAll()
+        }.filterNotNull()
+
+        if (menuIds.isNotEmpty() && fetched.isEmpty()) {
+            error("Не вдалося завантажити жоден графік")
         }
 
-        val schedules = mutableListOf<CachedSchedule>()
-        for (id in menuIds) {
-            val item = runCatching {
-                api.menuItem(id, cacheBust = NetworkModule.cacheBustParam())
-            }.getOrNull() ?: continue
-            val html = item.rawHtml.orEmpty()
-            if (html.isBlank()) continue
-            val parsed = runCatching { ScheduleParser.parse(html) }.getOrNull() ?: continue
-            if (parsed.date.isBefore(today)) continue
-            schedules += CachedSchedule(
-                dateIso = parsed.date.toString(),
-                updatedAtIso = parsed.updatedAt?.toString(),
+        val parsed = fetched.mapNotNull { (id, html) ->
+            if (html.isBlank()) return@mapNotNull null
+            val day = ScheduleParser.parseOrNull(html) ?: return@mapNotNull null
+            if (day.date.isBefore(today)) return@mapNotNull null
+            day to CachedSchedule(
+                dateIso = day.date.toString(),
+                updatedAtIso = day.updatedAt?.toString(),
                 rawHtml = html,
                 fetchedAtEpochMs = now,
                 menuItemId = id,
             )
         }
 
-        val incomingToday = schedules.firstNotNullOfOrNull { c ->
-            runCatching { ScheduleParser.parse(c.rawHtml) }.getOrNull()
-                ?.takeIf { it.date == today }
-        }
         val resolved = ScheduleRefreshPolicy.resolveSchedules(
             previous = cache.schedules,
-            incoming = schedules,
+            incoming = parsed.map { it.second },
             today = today,
             previousToday = previousToday,
-            incomingToday = incomingToday,
+            incomingToday = parsed.firstOrNull { it.first.date == today }?.first,
         )
 
-        store.update {
+        val fresh = store.update {
             it.copy(
                 menuItemIds = menuIds,
                 lastDiscoveryEpochMs = discoveryAt,
@@ -86,24 +89,35 @@ class ScheduleRepository(
             )
         }
 
-        val fresh = store.readOnce()
         val newToday = scheduleForDate(fresh, today)
-        val changed = ScheduleRefreshPolicy.didTodayChange(previousToday, newToday)
+        return RefreshOutcome(
+            scheduleChanged = ScheduleRefreshPolicy.didTodayChange(previousToday, newToday),
+            updatedAtText = newToday?.updatedAt?.toLocalTime()?.let(::formatTime),
+        )
+    }
 
-        val updatedText = newToday?.updatedAt?.let {
-            "%02d:%02d".format(it.hour, it.minute)
-        }
-
-        RefreshOutcome(scheduleChanged = changed, updatedAtText = updatedText)
-    }.onFailure { e ->
-        store.update { it.copy(lastError = e.message ?: e.toString()) }
+    private suspend fun discoverMenuItemIds(): List<Int> {
+        val menus = NetworkModule.json.decodeHydraOrArray(
+            api.menus(cacheBust = NetworkModule.cacheBustParam()),
+            MenuDto.serializer(),
+        )
+        return menus.firstOrNull()?.menuItems.orEmpty()
+            .filter { it.children.isEmpty() && !it.name.equals("Arhiv", ignoreCase = true) }
+            .map { it.id }
     }
 
     fun parseCached(cache: AppCache): List<DaySchedule> =
-        cache.schedules.mapNotNull { c ->
-            runCatching { ScheduleParser.parse(c.rawHtml) }.getOrNull()
-        }
+        cache.schedules.mapNotNull { ScheduleParser.parseOrNull(it.rawHtml) }
+
+    /** Parsed schedules keyed by date (first entry wins, as in [scheduleForDate]). */
+    fun schedulesByDate(cache: AppCache): Map<LocalDate, DaySchedule> =
+        parseCached(cache).groupBy { it.date }.mapValues { it.value.first() }
 
     fun scheduleForDate(cache: AppCache, date: LocalDate): DaySchedule? =
         parseCached(cache).firstOrNull { it.date == date }
+
+    private companion object {
+        const val DISCOVERY_TTL_MS = 6L * 60 * 60 * 1000
+        val refreshLock = Mutex()
+    }
 }

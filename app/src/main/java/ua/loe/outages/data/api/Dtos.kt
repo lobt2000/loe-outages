@@ -1,14 +1,7 @@
 package ua.loe.outages.data.api
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
-
-@Serializable
-data class OtgDto(
-    val id: Int? = null,
-    val name: String = "",
-)
 
 @Serializable
 data class CityDto(
@@ -34,11 +27,6 @@ data class AccountDto(
     val id: Int? = null,
     val buildingName: String? = null,
     val chergGpv: String? = null,
-)
-
-@Serializable
-data class MenusResponse(
-    @SerialName("hydra:member") val member: List<MenuDto> = emptyList(),
 )
 
 @Serializable

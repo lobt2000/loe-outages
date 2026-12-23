@@ -11,69 +11,62 @@ import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.data.repo.ScheduleRepository
 import ua.loe.outages.data.store.AppDataStore
 import ua.loe.outages.notify.OutageNotifier
-import java.time.LocalDate
+import ua.loe.outages.domain.KyivTime
+import ua.loe.outages.domain.MINUTES_PER_DAY
+import ua.loe.outages.domain.formatMinuteOfDay
+import ua.loe.outages.domain.startMinutes
+import java.time.Duration
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 object OutageReminderScheduler {
     private const val UNIQUE_PREFIX = "loe_outage_reminder_"
-    private val kyiv = ZoneId.of("Europe/Kyiv")
-    private const val LEAD_MINUTES = 30
+    private const val LEAD_MINUTES = 30L
 
     suspend fun rescheduleAll(context: Context) {
         val store = AppDataStore(context)
         val cache = store.readOnce()
         val wm = WorkManager.getInstance(context)
 
-        // Cancel previous reminder works by tagging
+        // Drop all pending reminders; the ones still valid are re-enqueued below.
         wm.cancelAllWorkByTag(TAG)
-
         if (!cache.notificationsEnabled) return
 
-        val repo = ScheduleRepository(store = store)
-        val today = LocalDate.now(kyiv)
-        val now = LocalDateTime.now(kyiv)
+        val today = KyivTime.today()
+        val now = KyivTime.nowDateTime()
+        val days = ScheduleRepository(store = store).schedulesByDate(cache)
         val notified = cache.notifiedReminders.toSet()
 
         for (addr in cache.addresses) {
             val group = addr.group ?: continue
-            for (dayOffset in 0..1) {
-                val date = today.plusDays(dayOffset.toLong())
-                val schedule = repo.scheduleForDate(cache, date) ?: continue
-                val status = schedule.groups[group] as? GroupStatus.Outages ?: continue
+            for (dayOffset in 0L..1L) {
+                val date = today.plusDays(dayOffset)
+                val status = days[date]?.statusOf(group) as? GroupStatus.Outages ?: continue
+                val prevDayEndsOff = (days[date.minusDays(1)]?.statusOf(group) as? GroupStatus.Outages)
+                    ?.intervals?.lastOrNull()?.endMinutes == MINUTES_PER_DAY
+
                 for (iv in status.intervals) {
-                    val startMin = iv.start.hour * 60 + iv.start.minute
-                    val startDt = LocalDateTime.of(date, iv.start)
-                    val fireAt = startDt.minusMinutes(LEAD_MINUTES.toLong())
+                    // 00:00 start continuing yesterday's outage to 24:00 is not a new outage.
+                    if (iv.startMinutes == 0 && prevDayEndsOff) continue
+
+                    val fireAt = LocalDateTime.of(date, iv.start).minusMinutes(LEAD_MINUTES)
                     if (!fireAt.isAfter(now)) continue
 
-                    val key = "${addr.id}|$date|$startMin"
+                    val key = "${addr.id}|$date|${iv.startMinutes}"
                     if (key in notified) continue
 
-                    val delayMs = java.time.Duration.between(now, fireAt).toMillis().coerceAtLeast(1_000)
-                    val endText = if (iv.endMinutes >= 1440) {
-                        "24:00"
-                    } else {
-                        "%02d:%02d".format(iv.endMinutes / 60, iv.endMinutes % 60)
-                    }
                     val data = Data.Builder()
                         .putString(KEY_NOTIF, key)
                         .putString(KEY_ADDRESS_ID, addr.id)
                         .putString(KEY_LABEL, addr.label)
-                        .putString(KEY_UNTIL, endText)
+                        .putString(KEY_UNTIL, formatMinuteOfDay(iv.endMinutes))
                         .build()
                     val req = OneTimeWorkRequestBuilder<OutageReminderWorker>()
-                        .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                        .setInitialDelay(Duration.between(now, fireAt).toMillis().coerceAtLeast(1_000), TimeUnit.MILLISECONDS)
                         .setInputData(data)
                         .addTag(TAG)
-                        .addTag(UNIQUE_PREFIX + key)
                         .build()
-                    wm.enqueueUniqueWork(
-                        UNIQUE_PREFIX + key,
-                        ExistingWorkPolicy.REPLACE,
-                        req,
-                    )
+                    wm.enqueueUniqueWork(UNIQUE_PREFIX + key, ExistingWorkPolicy.REPLACE, req)
                 }
             }
         }

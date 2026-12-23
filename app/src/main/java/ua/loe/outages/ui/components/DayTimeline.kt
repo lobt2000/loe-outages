@@ -21,6 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.data.parse.Interval
+import ua.loe.outages.domain.KyivTime
+import ua.loe.outages.domain.formatInterval
+import ua.loe.outages.domain.minuteOfDay
+import ua.loe.outages.domain.startMinutes
 import ua.loe.outages.ui.theme.OutageRed
 import ua.loe.outages.ui.theme.SecondaryBlue
 import ua.loe.outages.ui.theme.TimelineOn
@@ -29,7 +33,7 @@ import java.time.LocalTime
 @Composable
 fun DayTimeline(
     status: GroupStatus?,
-    now: LocalTime = LocalTime.now(),
+    now: LocalTime = KyivTime.now(),
     modifier: Modifier = Modifier,
     showIntervalCaption: Boolean = false,
 ) {
@@ -52,7 +56,7 @@ fun DayTimeline(
                 cornerRadius = CornerRadius(radius, radius),
             )
             for (iv in intervals) {
-                val startX = (minutes(iv.start) / 1440f) * size.width
+                val startX = (iv.startMinutes / 1440f) * size.width
                 val endX = (iv.endMinutes.coerceAtMost(1440) / 1440f) * size.width
                 drawRoundRect(
                     color = OutageRed.copy(alpha = 0.92f),
@@ -61,7 +65,7 @@ fun DayTimeline(
                     cornerRadius = CornerRadius(radius / 2, radius / 2),
                 )
             }
-            val nowX = (minutes(now) / 1440f) * size.width
+            val nowX = (now.minuteOfDay / 1440f) * size.width
             drawLine(
                 color = SecondaryBlue,
                 start = Offset(nowX, -2f),
@@ -79,7 +83,7 @@ fun DayTimeline(
             ) {
                 val w = maxWidth
                 intervals.forEach { iv ->
-                    val startFrac = minutes(iv.start) / 1440f
+                    val startFrac = iv.startMinutes / 1440f
                     val endFrac = iv.endMinutes.coerceAtMost(1440) / 1440f
                     val midFrac = (startFrac + endFrac) / 2f
                     val label = formatInterval(iv)
@@ -109,11 +113,3 @@ fun DayTimeline(
         }
     }
 }
-
-fun formatInterval(iv: Interval): String {
-    val end = if (iv.endMinutes >= 1440) "24:00"
-    else "%02d:%02d".format(iv.endMinutes / 60, iv.endMinutes % 60)
-    return "%02d:%02d–%s".format(iv.start.hour, iv.start.minute, end)
-}
-
-private fun minutes(t: LocalTime): Int = t.hour * 60 + t.minute
