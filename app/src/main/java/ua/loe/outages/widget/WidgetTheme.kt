@@ -2,64 +2,24 @@ package ua.loe.outages.widget
 
 import android.content.Context
 import android.content.res.Configuration
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.glance.material3.ColorProviders
-import ua.loe.outages.ui.theme.OutageOrange
-import ua.loe.outages.ui.theme.OutageOrangeDark
-import ua.loe.outages.ui.theme.OutageRed
-import ua.loe.outages.ui.theme.OutageRedDark
-import ua.loe.outages.ui.theme.PrimaryGreen
-import ua.loe.outages.ui.theme.PrimaryGreenDark
-import ua.loe.outages.ui.theme.SecondaryBlue
-import ua.loe.outages.ui.theme.SecondaryBlueDark
-import ua.loe.outages.ui.theme.SurfaceTint
-import ua.loe.outages.ui.theme.SurfaceTintDark
-import ua.loe.outages.ui.theme.TimelineOn
-import ua.loe.outages.ui.theme.TimelineOnDark
+import androidx.glance.unit.ColorProvider
+import ua.loe.outages.ui.theme.DarkStatusColors
+import ua.loe.outages.ui.theme.LightStatusColors
+import ua.loe.outages.ui.theme.LoeDarkColors
+import ua.loe.outages.ui.theme.LoeLightColors
+import ua.loe.outages.ui.theme.StatusColors
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 
+/** Widgets use the exact same palette as the app (no copies of hex values here). */
 object WidgetTheme {
 
-    private val LightScheme = lightColorScheme(
-        primary = PrimaryGreen,
-        onPrimary = Color.White,
-        secondary = SecondaryBlue,
-        onSecondary = Color.White,
-        tertiary = OutageOrange,
-        error = OutageRed,
-        onError = Color.White,
-        background = SurfaceTint,
-        onBackground = Color(0xFF1A2420),
-        surface = Color.White,
-        onSurface = Color(0xFF1A2420),
-        surfaceVariant = Color(0xFFE4EEE8),
-        onSurfaceVariant = Color(0xFF6C7A73),
-        outline = Color(0xFFB0BEB6),
-    )
-
-    private val DarkScheme = darkColorScheme(
-        primary = PrimaryGreenDark,
-        onPrimary = Color(0xFF003822),
-        secondary = SecondaryBlueDark,
-        onSecondary = Color(0xFF00324A),
-        tertiary = OutageOrangeDark,
-        error = OutageRedDark,
-        onError = Color(0xFF3B0A08),
-        background = SurfaceTintDark,
-        onBackground = Color(0xFFE8F0EC),
-        surface = Color(0xFF1A2420),
-        onSurface = Color(0xFFE8F0EC),
-        surfaceVariant = Color(0xFF2A3B34),
-        onSurfaceVariant = Color(0xFFA8B5AE),
-        outline = Color(0xFF5A6B63),
-    )
-
     fun colorProviders(widgetTheme: String) = when (widgetTheme) {
-        "light" -> ColorProviders(LightScheme)
-        "dark" -> ColorProviders(DarkScheme)
-        else -> ColorProviders(light = LightScheme, dark = DarkScheme)
+        "light" -> ColorProviders(LoeLightColors)
+        "dark" -> ColorProviders(LoeDarkColors)
+        else -> ColorProviders(light = LoeLightColors, dark = LoeDarkColors)
     }
 
     fun isDark(context: Context, widgetTheme: String): Boolean = when (widgetTheme) {
@@ -71,19 +31,34 @@ object WidgetTheme {
         }
     }
 
-    fun timelineColors(dark: Boolean) = if (dark) {
-        TimelinePalette(
-            on = TimelineOnDark.toArgb(),
-            off = OutageRedDark.copy(alpha = 0.90f).toArgb(),
-            now = SecondaryBlueDark.toArgb(),
-            label = OutageRedDark.toArgb(),
+    /** Power on/off/warning text colours that follow the widget theme setting. */
+    fun statusProviders(widgetTheme: String): StatusProviders {
+        fun pick(sel: (StatusColors) -> Color): ColorProvider = when (widgetTheme) {
+            "light" -> ColorProvider(sel(LightStatusColors))
+            "dark" -> ColorProvider(sel(DarkStatusColors))
+            else -> DayNightColorProvider(day = sel(LightStatusColors), night = sel(DarkStatusColors))
+        }
+        return StatusProviders(
+            powerOn = pick { it.powerOn },
+            powerOff = pick { it.powerOff },
+            warning = pick { it.warning },
         )
-    } else {
-        TimelinePalette(
-            on = TimelineOn.toArgb(),
-            off = OutageRed.copy(alpha = 0.90f).toArgb(),
-            now = SecondaryBlue.toArgb(),
-            label = OutageRed.toArgb(),
+    }
+
+    data class StatusProviders(
+        val powerOn: ColorProvider,
+        val powerOff: ColorProvider,
+        val warning: ColorProvider,
+    )
+
+    /** Bitmaps can't follow day/night themselves, so the caller resolves `dark` first. */
+    fun timelineColors(dark: Boolean): TimelinePalette {
+        val s = if (dark) DarkStatusColors else LightStatusColors
+        return TimelinePalette(
+            on = s.timelineOn.toArgb(),
+            off = s.timelineOff.toArgb(),
+            now = s.nowMarker.toArgb(),
+            label = s.powerOff.toArgb(),
         )
     }
 

@@ -45,4 +45,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         store.update { it.copy(widgetTheme = theme) }
         Widgets.updateAll(getApplication())
     }
+
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch {
+        store.update { it.copy(dynamicColor = enabled) }
+    }
 }

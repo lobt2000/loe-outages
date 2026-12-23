@@ -39,6 +39,8 @@ data class AppCache(
     val lastSuccessEpochMs: Long = 0L,
     val refreshIntervalMinutes: Int = 30,
     val widgetTheme: String = "system",
+    /** Wallpaper-based Material You colours in the app (Android 12+). */
+    val dynamicColor: Boolean = false,
     val notificationsEnabled: Boolean = true,
     /** Minutes before an outage to send the reminder. */
     val reminderLeadMinutes: Int = 30,

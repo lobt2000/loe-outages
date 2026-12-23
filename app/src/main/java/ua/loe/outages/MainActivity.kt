@@ -10,6 +10,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -35,7 +38,10 @@ class MainActivity : ComponentActivity() {
         // Only on a fresh launch: after rotation the nav back stack is already restored.
         val openAddressId = if (savedInstanceState == null) intent?.getStringExtra(EXTRA_ADDRESS_ID) else null
         setContent {
-            LoeTheme {
+            val dynamicColor by LoeApp.instance.dataStore.cacheFlow
+                .map { it.dynamicColor }
+                .collectAsStateWithLifecycle(initialValue = false)
+            LoeTheme(dynamicColor = dynamicColor) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LoeNav(initialAddressId = openAddressId)
                 }

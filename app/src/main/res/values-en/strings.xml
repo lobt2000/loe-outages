@@ -114,4 +114,8 @@
     <string name="status_widget_name">Power status</string>
     <string name="status_widget_description">Whether power is on now, and until when — for the first address</string>
     <string name="status_widget_all_day">all day</string>
+    <string name="action_more">More actions</string>
+    <string name="action_add_address">Add address</string>
+    <string name="settings_dynamic_color">Wallpaper colours</string>
+    <string name="settings_dynamic_color_desc">Use Material You colours in the app. Power status colours stay the same</string>
 </resources>

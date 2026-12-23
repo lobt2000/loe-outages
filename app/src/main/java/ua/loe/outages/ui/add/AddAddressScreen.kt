@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ua.loe.outages.R
+import ua.loe.outages.ui.components.LoeTopBar
 
 private const val MAX_CITY_RESULTS = 80
 
@@ -44,8 +44,8 @@ fun AddAddressScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.add_address_title)) },
+            LoeTopBar(
+                title = stringResource(R.string.add_address_title),
                 navigationIcon = {
                     IconButton(onClick = goBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
@@ -133,7 +133,7 @@ fun AddAddressScreen(
                     Text(
                         stringResource(R.string.add_group_summary, vm.group ?: stringResource(R.string.group_not_in_schedule)),
                         Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
                         onClick = { vm.save(onDone) },
@@ -179,7 +179,7 @@ private fun ListRow(
     ) {
         Text(title)
         if (!subtitle.isNullOrEmpty()) {
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

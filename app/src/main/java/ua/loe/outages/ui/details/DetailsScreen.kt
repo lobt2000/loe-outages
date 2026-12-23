@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.outlined.PowerOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -25,7 +31,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,16 +55,14 @@ import ua.loe.outages.data.parse.DaySchedule
 import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.domain.KyivTime
 import ua.loe.outages.domain.PeriodStats
-import ua.loe.outages.domain.PowerNow
 import ua.loe.outages.domain.PowerStatus
 import ua.loe.outages.domain.formatMinuteOfDay
 import ua.loe.outages.domain.startMinutes
 import ua.loe.outages.ui.components.DayTimeline
-import ua.loe.outages.ui.components.headline
+import ua.loe.outages.ui.components.LoeTopBar
+import ua.loe.outages.ui.components.PowerStatusPill
 import ua.loe.outages.ui.components.rememberKyivNow
-import ua.loe.outages.ui.theme.OutageRed
-import ua.loe.outages.ui.theme.PrimaryGreen
-import ua.loe.outages.ui.theme.TimelineOn
+import ua.loe.outages.ui.theme.LoeColors
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -80,8 +86,8 @@ fun DetailsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(addr?.label ?: stringResource(R.string.address_fallback_title)) },
+            LoeTopBar(
+                title = addr?.label ?: stringResource(R.string.address_fallback_title),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
@@ -93,7 +99,7 @@ fun DetailsScreen(
                             Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_rename))
                         }
                         IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete), tint = OutageRed)
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete))
                         }
                     }
                 },
@@ -118,31 +124,40 @@ fun DetailsScreen(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.address_street_building, addr.streetName, addr.buildingName))
-            Text(stringResource(R.string.group_label, addr.group ?: "—"), color = MaterialTheme.colorScheme.secondary)
-            Text(
-                headline(power),
-                color = if (power is PowerNow.OffUntil) OutageRed else PrimaryGreen,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 12.dp),
-            )
+            SectionCard {
+                Text(
+                    stringResource(R.string.address_street_building, addr.streetName, addr.buildingName),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    stringResource(R.string.group_label, addr.group ?: "—"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PowerStatusPill(power, large = true, modifier = Modifier.padding(top = 12.dp))
+            }
 
             DaySection(stringResource(R.string.today), schedToday, addr.group, now, stringResource(R.string.no_data_today))
             if (schedTomorrow != null) {
-                // The "now" marker is meaningless for tomorrow; park it at midnight.
-                DaySection(stringResource(R.string.tomorrow), schedTomorrow, addr.group, LocalTime.MIDNIGHT, null)
+                // The "now" marker is meaningless for tomorrow.
+                DaySection(stringResource(R.string.tomorrow), schedTomorrow, addr.group, null, null)
             }
             stats?.let { WeekStatsSection(it) }
 
-            TextButton(
+            OutlinedButton(
                 onClick = {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://poweron.loe.lviv.ua/")))
                 },
-                modifier = Modifier.padding(top = 16.dp),
-            ) { Text(stringResource(R.string.open_website)) }
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.open_website))
+            }
         }
     }
 
@@ -155,7 +170,7 @@ fun DetailsScreen(
                 TextButton(onClick = {
                     confirmDelete = false
                     vm.delete(addr.id, onBack)
-                }) { Text(stringResource(R.string.action_delete), color = OutageRed) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) }
@@ -186,27 +201,47 @@ fun DetailsScreen(
 }
 
 @Composable
+private fun SectionCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            if (title != null) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
+            }
+            content()
+        }
+    }
+}
+
+@Composable
 private fun DaySection(
     title: String,
     schedule: DaySchedule?,
     group: String?,
-    now: LocalTime,
+    now: LocalTime?,
     missingText: String?,
 ) {
-    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-    val status = schedule?.statusOf(group)
-    when {
-        schedule == null -> missingText?.let { Text(it, color = OutageRed) }
-        status is GroupStatus.Unknown -> Text(stringResource(R.string.schedule_unparsed), color = OutageRed)
-        else -> {
-            DayTimeline(status, now = now)
-            IntervalList(status)
-            schedule.updatedAt?.let {
-                Text(
-                    stringResource(R.string.as_of, it.format(updatedAtFmt)),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+    val c = LoeColors.status
+    SectionCard(title) {
+        val status = schedule?.statusOf(group)
+        when {
+            schedule == null -> missingText?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            status is GroupStatus.Unknown -> Text(stringResource(R.string.schedule_unparsed), color = c.warning)
+            else -> {
+                DayTimeline(status, now = now)
+                Spacer(Modifier.height(8.dp))
+                IntervalList(status)
+                schedule.updatedAt?.let {
+                    Text(
+                        stringResource(R.string.as_of, it.format(updatedAtFmt)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -214,74 +249,82 @@ private fun DaySection(
 
 @Composable
 private fun IntervalList(status: GroupStatus?) {
+    val c = LoeColors.status
     when (status) {
-        is GroupStatus.PowerOn -> Text(stringResource(R.string.power_on_all_day))
-        is GroupStatus.Outages -> status.intervals.forEach { iv ->
-            Text(stringResource(R.string.outage_from_to, formatMinuteOfDay(iv.startMinutes), formatMinuteOfDay(iv.endMinutes)))
+        is GroupStatus.PowerOn -> Text(stringResource(R.string.power_on_all_day), color = c.powerOn)
+        is GroupStatus.Outages -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            status.intervals.forEach { iv ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.PowerOff, contentDescription = null, tint = c.powerOff, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.outage_from_to, formatMinuteOfDay(iv.startMinutes), formatMinuteOfDay(iv.endMinutes)),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
-        is GroupStatus.Unknown -> Text(status.rawText, color = OutageRed)
-        null -> Text(stringResource(R.string.no_data))
+        is GroupStatus.Unknown -> Text(status.rawText, color = c.warning)
+        null -> Text(stringResource(R.string.no_data), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** Seven bars (hours without power per day) plus total and average. */
 @Composable
 private fun WeekStatsSection(stats: PeriodStats) {
-    Text(
-        stringResource(R.string.stats_title),
-        style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(top = 20.dp),
-    )
-    if (stats.knownDays == 0) {
-        Text(stringResource(R.string.stats_empty), style = MaterialTheme.typography.bodySmall)
-        return
-    }
-    val locale = Locale.getDefault()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        stats.days.forEach { day ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    day.minutesOff?.let { formatHours(it) } ?: "—",
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center,
-                )
-                Canvas(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                ) {
-                    drawRoundRect(TimelineOn, size = size, cornerRadius = CornerRadius(6f, 6f))
-                    val frac = (day.minutesOff ?: 0) / 1440f
-                    val h = size.height * frac
-                    drawRoundRect(
-                        OutageRed,
-                        topLeft = Offset(0f, size.height - h),
-                        size = Size(size.width, h),
-                        cornerRadius = CornerRadius(6f, 6f),
+    val c = LoeColors.status
+    SectionCard(stringResource(R.string.stats_title)) {
+        if (stats.knownDays == 0) {
+            Text(
+                stringResource(R.string.stats_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@SectionCard
+        }
+        val locale = Locale.getDefault()
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            stats.days.forEach { day ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        day.minutesOff?.let { formatHours(it) } ?: "—",
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Canvas(
+                        Modifier
+                            .padding(vertical = 4.dp)
+                            .fillMaxWidth()
+                            .height(64.dp),
+                    ) {
+                        val r = CornerRadius(6.dp.toPx())
+                        drawRoundRect(c.timelineOn, size = size, cornerRadius = r)
+                        val h = size.height * ((day.minutesOff ?: 0) / 1440f)
+                        drawRoundRect(c.timelineOff, topLeft = Offset(0f, size.height - h), size = Size(size.width, h), cornerRadius = r)
+                    }
+                    Text(
+                        day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
-                    style = MaterialTheme.typography.labelSmall,
-                )
             }
         }
+        Text(
+            stringResource(
+                R.string.stats_summary,
+                formatHours(stats.totalMinutesOff),
+                formatHours(stats.averageMinutesOff),
+                stats.knownDays,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
-    Text(
-        stringResource(
-            R.string.stats_summary,
-            formatHours(stats.totalMinutesOff),
-            formatHours(stats.averageMinutesOff),
-            stats.knownDays,
-        ),
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 6.dp),
-    )
 }
 
 /** Hours with one decimal when needed: 4, 4.5. */

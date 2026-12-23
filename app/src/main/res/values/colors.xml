@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0B6E4F</color>
-    <color name="primary">#0B6E4F</color>
-    <color name="outage">#C0392B</color>
+    <!-- Keep in sync with ui/theme/Color.kt ("Grid Navy + Amber"). -->
+    <color name="ic_launcher_background">#1F3A5F</color>
+    <color name="primary">#1F3A5F</color>
+    <color name="accent">#F5A524</color>
+    <color name="window_background">#F7F9FC</color>
 </resources>

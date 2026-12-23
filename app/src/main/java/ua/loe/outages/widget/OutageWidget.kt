@@ -98,8 +98,9 @@ private fun WidgetContent(
     val padV = 14.dp
 
     val colors = GlanceTheme.colors
-    val green = colors.primary
-    val red = colors.error
+    val statusColors = WidgetTheme.statusProviders(themeKey)
+    val green = statusColors.powerOn
+    val red = statusColors.powerOff
     val on = colors.onSurface
     val muted = colors.onSurfaceVariant
     val bg = colors.widgetBackground
@@ -121,7 +122,7 @@ private fun WidgetContent(
             )
             stale && schedule == null -> CenteredText(
                 context.getString(R.string.widget_no_data),
-                red,
+                statusColors.warning,
                 scaled(13f, sizeScale),
             )
             else -> {

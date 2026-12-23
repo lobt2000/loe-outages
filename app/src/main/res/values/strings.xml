@@ -116,4 +116,8 @@
     <string name="status_widget_name">Статус світла</string>
     <string name="status_widget_description">Чи є світло зараз і до котрої — для першої адреси</string>
     <string name="status_widget_all_day">весь день</string>
+    <string name="action_more">Більше дій</string>
+    <string name="action_add_address">Додати адресу</string>
+    <string name="settings_dynamic_color">Кольори зі шпалер</string>
+    <string name="settings_dynamic_color_desc">Використовувати кольори Material You у застосунку. Кольори статусу світла не змінюються</string>
 </resources>

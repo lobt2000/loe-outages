@@ -1,7 +1,8 @@
 package ua.loe.outages.ui.addresses
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -17,19 +19,24 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,13 +57,12 @@ import ua.loe.outages.data.model.AppCache
 import ua.loe.outages.data.model.SavedAddress
 import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.domain.KyivTime
-import ua.loe.outages.domain.PowerNow
 import ua.loe.outages.domain.PowerStatus
 import ua.loe.outages.ui.components.DayTimeline
-import ua.loe.outages.ui.components.headline
+import ua.loe.outages.ui.components.LoeTopBar
+import ua.loe.outages.ui.components.PowerStatusPill
 import ua.loe.outages.ui.components.rememberKyivNow
-import ua.loe.outages.ui.theme.OutageRed
-import ua.loe.outages.ui.theme.PrimaryGreen
+import ua.loe.outages.ui.theme.LoeColors
 import java.time.LocalTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,13 +80,8 @@ fun AddressesScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.addresses_title)) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+            LoeTopBar(
+                title = stringResource(R.string.addresses_title),
                 actions = {
                     IconButton(onClick = vm::refresh) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
@@ -89,13 +93,13 @@ fun AddressesScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = onAdd,
-                containerColor = PrimaryGreen,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_address_title))
-            }
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.action_add_address)) },
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
         },
     ) { padding ->
         val addresses = cache.addresses
@@ -111,14 +115,20 @@ fun AddressesScreen(
                 .padding(padding),
         ) {
             if (addresses.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.addresses_empty), style = MaterialTheme.typography.bodyLarge)
+                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(R.string.addresses_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                 }
                 return@PullToRefreshBox
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                // Bottom padding keeps the last card clear of the FAB.
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "status") { FreshnessLine(cache, now) }
@@ -129,7 +139,7 @@ fun AddressesScreen(
                         now = now,
                         canMoveUp = index > 0,
                         canMoveDown = index < addresses.lastIndex,
-                        onOpen = onOpen,
+                        onOpen = { onOpen(addr.id) },
                         onDelete = { pendingDelete = addr },
                         onMoveUp = { vm.move(addr.id, -1) },
                         onMoveDown = { vm.move(addr.id, +1) },
@@ -148,7 +158,7 @@ fun AddressesScreen(
                 TextButton(onClick = {
                     vm.delete(addr.id)
                     pendingDelete = null
-                }) { Text(stringResource(R.string.action_delete), color = OutageRed) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) }
@@ -157,27 +167,53 @@ fun AddressesScreen(
     }
 }
 
-/** "Updated 5 min ago", turning into a warning when data is older than two refresh intervals. */
+/**
+ * "Updated 5 min ago" as a quiet chip; turns amber (warning, not outage-red) when data is older
+ * than two refresh intervals, and shows the last error separately.
+ */
 @Composable
 private fun FreshnessLine(cache: AppCache, now: LocalTime) {
+    val c = LoeColors.status
     val nowMs = remember(now) { System.currentTimeMillis() }
     val last = cache.lastSuccessEpochMs
     val stale = last == 0L || nowMs - last > 2L * cache.refreshIntervalMinutes * 60_000
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (last > 0L) {
             val ago = DateUtils.getRelativeTimeSpanString(last, nowMs, DateUtils.MINUTE_IN_MILLIS).toString()
-            Text(
-                stringResource(R.string.updated_ago, ago),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (stale) OutageRed else MaterialTheme.colorScheme.onSurfaceVariant,
+            InfoChip(
+                text = stringResource(R.string.updated_ago, ago) +
+                    if (stale) " · " + stringResource(R.string.data_may_be_stale) else "",
+                icon = if (stale) Icons.Outlined.WarningAmber else Icons.Outlined.Schedule,
+                warning = stale,
             )
-        }
-        if (stale) {
-            Text(stringResource(R.string.data_may_be_stale), color = OutageRed, style = MaterialTheme.typography.bodySmall)
+        } else if (stale) {
+            InfoChip(stringResource(R.string.data_may_be_stale), Icons.Outlined.WarningAmber, warning = true)
         }
         cache.lastError?.let {
-            Text(stringResource(R.string.refresh_error, it), color = OutageRed, style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.refresh_error, it),
+                color = c.warning,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 4.dp),
+            )
         }
+    }
+}
+
+@Composable
+private fun InfoChip(text: String, icon: ImageVector, warning: Boolean) {
+    val c = LoeColors.status
+    val container = if (warning) c.warningContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val content = if (warning) c.onWarningContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .background(container, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+        Text(text, color = content, style = MaterialTheme.typography.labelMedium, maxLines = 2)
     }
 }
 
@@ -188,60 +224,91 @@ private fun AddressCard(
     now: LocalTime,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
-    onOpen: (String) -> Unit,
+    onOpen: () -> Unit,
     onDelete: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
 ) {
     val power = PowerStatus.evaluate(status, now)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clickable { onOpen(addr.id) },
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(addr.label, style = MaterialTheme.typography.titleMedium)
-                    Text(addr.group ?: "—", color = MaterialTheme.colorScheme.secondary)
+        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        addr.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.address_full, addr.streetName, addr.buildingName, addr.cityName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    stringResource(R.string.address_full, addr.streetName, addr.buildingName, addr.cityName),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                )
+                addr.group?.let { GroupBadge(it) }
+                CardMenu(canMoveUp, canMoveDown, onMoveUp, onMoveDown, onDelete)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.action_move_up))
+            Column(Modifier.padding(end = 12.dp)) {
+                PowerStatusPill(power, modifier = Modifier.padding(top = 12.dp))
+                if (addr.group != null) {
+                    DayTimeline(status = status, now = now, modifier = Modifier.padding(top = 16.dp))
                 }
-                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.action_move_down))
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete), tint = OutageRed)
             }
         }
-        Column(Modifier.clickable { onOpen(addr.id) }) {
-            if (addr.group != null) {
-                DayTimeline(status = status, now = now, modifier = Modifier.padding(top = 8.dp))
-            }
-            Text(
-                headline(power),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (power is PowerNow.OffUntil) OutageRed else PrimaryGreen,
-                modifier = Modifier.padding(top = 6.dp),
+    }
+}
+
+@Composable
+private fun GroupBadge(group: String) {
+    Text(
+        stringResource(R.string.group_label, group),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun CardMenu(
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_move_up)) },
+                leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
+                enabled = canMoveUp,
+                onClick = { open = false; onMoveUp() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_move_down)) },
+                leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
+                enabled = canMoveDown,
+                onClick = { open = false; onMoveDown() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { open = false; onDelete() },
             )
         }
     }

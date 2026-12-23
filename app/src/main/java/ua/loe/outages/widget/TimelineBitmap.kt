@@ -19,10 +19,10 @@ object TimelineBitmap {
         width: Int = 720,
         height: Int = 56,
         now: LocalTime = KyivTime.now(),
-        onColor: Int = 0xFFC5D5CC.toInt(),
-        offColor: Int = 0xE6C0392B.toInt(),
-        nowColor: Int = 0xFF1B4F72.toInt(),
-        labelColor: Int = 0xFFC0392B.toInt(),
+        onColor: Int,
+        offColor: Int,
+        nowColor: Int,
+        labelColor: Int,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -52,6 +52,7 @@ object TimelineBitmap {
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.CENTER
         val textY = height - 6f
+        var lastEnd = Float.NEGATIVE_INFINITY
         for (iv in intervals) {
             val startFrac = iv.startMinutes / 1440f
             val endFrac = iv.endMinutes.coerceAtMost(1440) / 1440f
@@ -59,7 +60,9 @@ object TimelineBitmap {
             val label = formatInterval(iv)
             val tw = paint.measureText(label)
             val cx = midX.coerceIn(tw / 2f, width - tw / 2f)
+            if (cx - tw / 2f < lastEnd + 12f) continue
             canvas.drawText(label, cx, textY, paint)
+            lastEnd = cx + tw / 2f
         }
 
         val nowX = (now.minuteOfDay / 1440f) * width

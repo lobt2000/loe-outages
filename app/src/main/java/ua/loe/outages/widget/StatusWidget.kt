@@ -54,15 +54,16 @@ class StatusWidget : GlanceAppWidget() {
 @Composable
 private fun StatusContent(context: Context, cache: AppCache, repo: ScheduleRepository) {
     val colors = GlanceTheme.colors
+    val statusColors = WidgetTheme.statusProviders(cache.widgetTheme)
     val addr = cache.addresses.firstOrNull()
-    val status = addr?.let { repo.scheduleForDate(cache, KyivTime.today())?.statusOf(it.group) }
-    val power = PowerStatus.evaluate(status)
+    val groupStatus = addr?.let { repo.scheduleForDate(cache, KyivTime.today())?.statusOf(it.group) }
+    val power = PowerStatus.evaluate(groupStatus)
 
     val (dotColor: ColorProvider, time: String) = when {
         addr == null -> colors.onSurfaceVariant to "+"
-        power is PowerNow.OffUntil -> colors.error to (power.until?.let(::formatTime) ?: "24:00")
-        power is PowerNow.OnUntil -> colors.primary to (power.until?.let(::formatTime) ?: "—")
-        power is PowerNow.AllDayOn -> colors.primary to context.getString(R.string.status_widget_all_day)
+        power is PowerNow.OffUntil -> statusColors.powerOff to (power.until?.let(::formatTime) ?: "24:00")
+        power is PowerNow.OnUntil -> statusColors.powerOn to (power.until?.let(::formatTime) ?: "—")
+        power is PowerNow.AllDayOn -> statusColors.powerOn to context.getString(R.string.status_widget_all_day)
         else -> colors.onSurfaceVariant to "—"
     }
     val intent = Intent(context, MainActivity::class.java).apply {
@@ -88,7 +89,7 @@ private fun StatusContent(context: Context, cache: AppCache, repo: ScheduleRepos
         if (addr?.group != null) {
             Text(
                 addr.group,
-                style = TextStyle(color = colors.onSurfaceVariant, fontSize = 10.sp, textAlign = TextAlign.Center),
+                style = TextStyle(color = colors.onSurfaceVariant, fontSize = 11.sp, textAlign = TextAlign.Center),
                 maxLines = 1,
             )
         }
