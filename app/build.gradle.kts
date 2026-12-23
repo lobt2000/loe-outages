@@ -20,7 +20,22 @@ android {
         resourceConfigurations += listOf("uk", "en")
     }
 
+    // A fixed key (from env vars, set in CI from repo secrets) so every build can
+    // update the installed app. Without the env vars, the default debug key is used.
+    val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+    val fixedKey = if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+        signingConfigs.create("fixed") {
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("SIGNING_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+            keyPassword = System.getenv("SIGNING_KEYSTORE_PASSWORD")
+        }
+    } else null
+
     buildTypes {
+        debug {
+            if (fixedKey != null) signingConfig = fixedKey
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
