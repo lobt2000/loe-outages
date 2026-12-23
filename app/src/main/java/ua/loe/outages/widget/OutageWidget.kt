@@ -35,6 +35,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.flow.first
 import ua.loe.outages.MainActivity
+import ua.loe.outages.R
 import ua.loe.outages.data.model.AppCache
 import ua.loe.outages.data.model.SavedAddress
 import ua.loe.outages.data.parse.GroupStatus
@@ -45,6 +46,7 @@ import ua.loe.outages.domain.PowerNow
 import ua.loe.outages.domain.PowerStatus
 import ua.loe.outages.domain.formatInterval
 import ua.loe.outages.domain.formatTime
+import ua.loe.outages.ui.text.powerHeadline
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -83,7 +85,10 @@ private fun WidgetContent(
         .coerceIn(1f, 1.35f)
 
     val today = KyivTime.today()
-    val schedule = repo.scheduleForDate(cache, today)
+    val days = repo.schedulesByDate(cache)
+    val schedule = days[today]
+    // Tomorrow's schedule is usually published in the evening; show it from 20:00.
+    val tomorrow = if (KyivTime.now().hour >= TOMORROW_FROM_HOUR) days[today.plusDays(1)] else null
     val tall = size.height >= 140.dp
     val addresses = cache.addresses.take(if (tall) 4 else 1)
     val updated = schedule?.updatedAt?.toLocalTime()?.let(::formatTime)
@@ -110,19 +115,19 @@ private fun WidgetContent(
     ) {
         when {
             addresses.isEmpty() -> CenteredText(
-                "Додайте адресу в застосунку",
+                context.getString(R.string.widget_add_address),
                 muted,
                 scaled(13f, sizeScale),
             )
             stale && schedule == null -> CenteredText(
-                "Немає даних — відкрийте застосунок",
+                context.getString(R.string.widget_no_data),
                 red,
                 scaled(13f, sizeScale),
             )
             else -> {
                 if (stale) {
                     CenteredText(
-                        "Дані за ${schedule?.date} (застарілі)",
+                        context.getString(R.string.widget_stale, schedule?.date.toString()),
                         muted,
                         scaled(11f, sizeScale),
                     )
@@ -134,6 +139,7 @@ private fun WidgetContent(
                         context = context,
                         addr = addr,
                         status = schedule?.statusOf(addr.group),
+                        tomorrow = tomorrow?.let { tomorrowCaption(context, it.statusOf(addr.group)) },
                         updated = updated,
                         green = green,
                         red = red,
@@ -155,6 +161,7 @@ private fun AddressBlock(
     context: Context,
     addr: SavedAddress,
     status: GroupStatus?,
+    tomorrow: String?,
     updated: String?,
     green: ColorProvider,
     red: ColorProvider,
@@ -187,7 +194,7 @@ private fun AddressBlock(
         )
         if (!compact && updated != null) {
             Spacer(GlanceModifier.height(2.dp))
-            CenteredText("станом на $updated", muted, scaled(metaSize, scale))
+            CenteredText(context.getString(R.string.as_of, updated), muted, scaled(metaSize, scale))
         }
         if (showTimeline && addr.group != null && status !is GroupStatus.Unknown) {
             val bmpH = (52 * scale).roundToInt().coerceIn(48, 72)
@@ -201,7 +208,7 @@ private fun AddressBlock(
             )
             Image(
                 provider = ImageProvider(bmp),
-                contentDescription = "Шкала відключень",
+                contentDescription = context.getString(R.string.timeline_description),
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .height((36f * scale).dp)
@@ -209,7 +216,7 @@ private fun AddressBlock(
             )
         }
         CenteredText(
-            PowerStatus.statusHeadline(evaluated),
+            powerHeadline(context, evaluated),
             color,
             scaled(statusSize, scale),
             FontWeight.Bold,
@@ -218,9 +225,13 @@ private fun AddressBlock(
             Spacer(GlanceModifier.height(2.dp))
             CenteredText(it, red, scaled(metaSize, scale))
         }
+        if (!compact && tomorrow != null) {
+            Spacer(GlanceModifier.height(2.dp))
+            CenteredText(tomorrow, muted, scaled(metaSize, scale))
+        }
         if (compact && updated != null) {
             Spacer(GlanceModifier.height(2.dp))
-            CenteredText("станом на $updated", muted, scaled(metaSize, scale))
+            CenteredText(context.getString(R.string.as_of, updated), muted, scaled(metaSize, scale))
         }
     }
 }
@@ -253,6 +264,14 @@ private fun openAppIntent(context: Context, addressId: String?): Intent =
 
 private fun scaled(baseSp: Float, scale: Float): TextUnit =
     (baseSp * scale).coerceIn(10f, 20f).sp
+
+private const val TOMORROW_FROM_HOUR = 20
+
+private fun tomorrowCaption(context: Context, status: GroupStatus?): String? = when (status) {
+    is GroupStatus.Outages -> context.getString(R.string.widget_tomorrow, intervalCaption(status))
+    GroupStatus.PowerOn -> context.getString(R.string.widget_tomorrow_no_outages)
+    else -> null
+}
 
 private fun intervalCaption(status: GroupStatus?): String? {
     val out = status as? GroupStatus.Outages ?: return null

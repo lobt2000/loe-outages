@@ -1,6 +1,119 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Default (Ukrainian). English is in values-en/. -->
 <resources>
     <string name="app_name">ЛОЕ Графік</string>
+    <string name="loading">Завантаження…</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Назад</string>
+    <string name="action_cancel">Скасувати</string>
+    <string name="action_delete">Видалити</string>
+    <string name="action_save">Зберегти</string>
+    <string name="action_retry">Повторити</string>
+    <string name="action_refresh">Оновити</string>
+    <string name="action_rename">Перейменувати</string>
+    <string name="action_move_up">Вище</string>
+    <string name="action_move_down">Нижче</string>
+    <string name="error_generic">Помилка</string>
+    <string name="error_all_fetch_failed">Не вдалося завантажити жоден графік</string>
+
+    <!-- Addresses list -->
+    <string name="addresses_title">Мої адреси</string>
+    <string name="addresses_empty">Додайте адресу, щоб бачити графік ГПВ</string>
+    <string name="address_full">вул. %1$s, %2$s, %3$s</string>
+    <string name="address_street_building">вул. %1$s, %2$s</string>
+    <string name="delete_address_question">Видалити адресу?</string>
+    <string name="updated_ago">Оновлено %1$s</string>
+    <string name="data_may_be_stale">Дані можуть бути застарілими — потягніть вниз, щоб оновити</string>
+    <string name="refresh_error">Помилка оновлення: %1$s</string>
+
+    <!-- Power status -->
+    <string name="status_all_day_on">Сьогодні без відключень</string>
+    <string name="status_on">Світло є</string>
+    <string name="status_on_until">Є до %1$s</string>
+    <string name="status_off_until">Немає до %1$s</string>
+    <string name="status_unknown">Не вдалося розібрати графік</string>
+    <string name="status_not_in_schedule">Адреса не входить у графік</string>
+
+    <!-- Details -->
+    <string name="address_fallback_title">Адреса</string>
+    <string name="address_not_found">Адресу не знайдено</string>
+    <string name="group_label">Група %1$s</string>
+    <string name="today">Сьогодні</string>
+    <string name="tomorrow">Завтра</string>
+    <string name="no_data_today">Немає даних на сьогодні</string>
+    <string name="no_data">Немає даних</string>
+    <string name="schedule_unparsed">Не вдалося розібрати графік — відкрийте сайт</string>
+    <string name="power_on_all_day">Електроенергія є.</string>
+    <string name="outage_from_to">Немає з %1$s до %2$s</string>
+    <string name="outages_caption">Відключення: %1$s</string>
+    <string name="as_of">станом на %1$s</string>
+    <string name="open_website">Відкрити сайт</string>
+    <string name="timeline_description">Шкала відключень</string>
+    <string name="stats_title">Останні 7 днів</string>
+    <string name="stats_empty">Статистика з\'явиться, коли накопичаться дані за попередні дні</string>
+    <string name="stats_summary">Разом %1$s год · у середньому %2$s год/день (днів з даними: %3$d)</string>
+
+    <!-- Add address -->
+    <string name="add_address_title">Додати адресу</string>
+    <string name="add_step_city">Населений пункт</string>
+    <string name="add_step_city_hint">Назва (Громада)</string>
+    <string name="add_step_street">Вулиця · %1$s</string>
+    <string name="add_step_street_hint">Пошук вулиці</string>
+    <string name="add_step_building">Будинок · вул. %1$s</string>
+    <string name="add_step_building_hint">Номер будинку</string>
+    <string name="add_step_group">Оберіть групу ГПВ</string>
+    <string name="add_step_group_desc">У будинку кілька груп — оберіть свою</string>
+    <string name="add_group_accounts">%1$s · рахунків: %2$d</string>
+    <string name="add_group_summary">Група: %1$s</string>
+    <string name="group_not_in_schedule">не входить у графік</string>
+    <string name="group_not_in_schedule_short">не входить</string>
+    <string name="address_label_title">Назва адреси</string>
+    <string name="address_label_hint">Дім, робота…</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Налаштування</string>
+    <string name="settings_notifications">Сповіщення</string>
+    <string name="settings_notifications_desc">Оновлення графіка, зміна групи, нагадування перед відключенням</string>
+    <string name="settings_reminder_lead">Нагадувати перед відключенням за</string>
+    <string name="settings_outage_alerts">Під час відключення</string>
+    <string name="settings_outage_alerts_desc">Зворотний відлік до кінця відключення та сповіщення, коли світло має повернутися</string>
+    <string name="settings_exact_alarms_desc">Без дозволу на точні нагадування сповіщення можуть приходити із запізненням</string>
+    <string name="settings_exact_alarms_allow">Дозволити точні нагадування</string>
+    <string name="settings_refresh_interval">Інтервал оновлення</string>
+    <string name="settings_widget_theme">Тема віджета</string>
+    <string name="settings_widget_theme_desc">Системна підлаштовується під світлу/темну тему телефону</string>
+    <string name="theme_system">Системна</string>
+    <string name="theme_light">Світла</string>
+    <string name="theme_dark">Темна</string>
+    <string name="minutes_short">%1$d хв</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_alerts">Сповіщення ГПВ</string>
+    <string name="notif_channel_alerts_desc">Оновлення графіка, зміна групи та нагадування про відключення</string>
+    <string name="notif_channel_ongoing">Поточне відключення</string>
+    <string name="notif_channel_ongoing_desc">Тихе сповіщення з відліком до кінця відключення</string>
+    <string name="notif_schedule_updated_title">Графік ГПВ оновлено</string>
+    <string name="notif_schedule_new">Опубліковано новий графік відключень</string>
+    <string name="notif_schedule_as_of">Оновлено станом на %1$s</string>
+    <string name="notif_group_changed_title">Зміна групи · %1$s</string>
+    <string name="notif_group_changed_body">Була %1$s → стала %2$s</string>
+    <string name="notif_reminder_title">Через %1$d хв відключення</string>
+    <string name="notif_label_dot_text" translatable="false">%1$s · %2$s</string>
+    <string name="notif_ongoing_title">Немає світла · %1$s</string>
+    <string name="notif_ongoing_body">За графіком до %1$s</string>
+    <string name="notif_back_title">Світло має повернутися</string>
+    <string name="notif_back_body">%1$s · відключення за графіком завершилось</string>
+
+    <!-- Widgets -->
     <string name="widget_name">Графік відключень</string>
     <string name="widget_description">ГПВ Львівобленерго для ваших адрес</string>
+    <string name="widget_add_address">Додайте адресу в застосунку</string>
+    <string name="widget_no_data">Немає даних — відкрийте застосунок</string>
+    <string name="widget_stale">Дані за %1$s (застарілі)</string>
+    <string name="widget_tomorrow">Завтра: %1$s</string>
+    <string name="widget_tomorrow_no_outages">Завтра без відключень</string>
+    <string name="status_widget_name">Статус світла</string>
+    <string name="status_widget_description">Чи є світло зараз і до котрої — для першої адреси</string>
+    <string name="status_widget_all_day">весь день</string>
 </resources>

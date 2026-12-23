@@ -31,12 +31,4 @@ object PowerStatus {
 
     private fun endAsTime(endMinutes: Int): LocalTime? =
         if (endMinutes >= MINUTES_PER_DAY) null else LocalTime.of(endMinutes / 60, endMinutes % 60)
-
-    fun statusHeadline(now: PowerNow): String = when (now) {
-        is PowerNow.AllDayOn -> "Сьогодні без відключень"
-        is PowerNow.OnUntil -> if (now.until != null) "Є до ${formatTime(now.until)}" else "Світло є"
-        is PowerNow.OffUntil -> "Немає до ${now.until?.let(::formatTime) ?: "24:00"}"
-        is PowerNow.Unknown -> "Не вдалося розібрати графік"
-        PowerNow.NotInSchedule -> "Адреса не входить у графік"
-    }
 }

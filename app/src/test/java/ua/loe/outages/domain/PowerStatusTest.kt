@@ -32,7 +32,6 @@ class PowerStatusTest {
         assertEquals(PowerNow.OffUntil(LocalTime.of(12, 0)), PowerStatus.evaluate(outages, LocalTime.of(10, 0)))
         assertEquals(PowerNow.OnUntil(LocalTime.of(20, 30)), PowerStatus.evaluate(outages, LocalTime.of(12, 0)))
         assertEquals(PowerNow.OffUntil(null), PowerStatus.evaluate(outages, LocalTime.of(23, 59)))
-        assertEquals("Немає до 24:00", PowerStatus.statusHeadline(PowerNow.OffUntil(null)))
     }
 
     @Test

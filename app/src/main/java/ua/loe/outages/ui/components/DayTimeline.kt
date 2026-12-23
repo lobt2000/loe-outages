@@ -16,9 +16,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ua.loe.outages.R
 import ua.loe.outages.data.parse.GroupStatus
 import ua.loe.outages.data.parse.Interval
 import ua.loe.outages.domain.KyivTime
@@ -105,7 +107,7 @@ fun DayTimeline(
 
         if (showIntervalCaption && intervals.isNotEmpty()) {
             Text(
-                text = "Відключення: " + intervals.joinToString(" · ") { formatInterval(it) },
+                text = stringResource(R.string.outages_caption, intervals.joinToString(" · ") { formatInterval(it) }),
                 style = MaterialTheme.typography.bodySmall,
                 color = OutageRed,
                 modifier = Modifier.padding(top = 2.dp),

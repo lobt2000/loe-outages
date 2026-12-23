@@ -1,7 +1,6 @@
 package ua.loe.outages.work
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -14,12 +13,13 @@ import ua.loe.outages.domain.KyivTime
 import ua.loe.outages.domain.MINUTES_PER_DAY
 import ua.loe.outages.domain.minuteOfDay
 import ua.loe.outages.domain.startMinutes
-import ua.loe.outages.widget.OutageWidget
+import ua.loe.outages.widget.Widgets
 import java.util.concurrent.TimeUnit
 
 /** Redraws the widget exactly when a status boundary (outage start/end, or midnight) is crossed. */
 object WidgetTickScheduler {
     private const val UNIQUE = "loe_widget_tick"
+    private const val TOMORROW_PREVIEW_MIN = 20 * 60
 
     suspend fun scheduleNext(context: Context, store: AppDataStore) {
         val cache = store.readOnce()
@@ -31,8 +31,8 @@ object WidgetTickScheduler {
             .flatMap { it.intervals }
             .flatMap { listOf(it.startMinutes, it.endMinutes) }
 
-        // Midnight is always a boundary: "today" changes and tomorrow's schedule becomes current.
-        val next = (boundaries + MINUTES_PER_DAY).filter { it > nowMin }.min()
+        // Fixed boundaries: 20:00 (widget starts showing tomorrow) and midnight (the day rolls over).
+        val next = (boundaries + TOMORROW_PREVIEW_MIN + MINUTES_PER_DAY).filter { it > nowMin }.min()
         val delayMin = (next - nowMin).toLong().coerceAtLeast(1)
 
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -50,7 +50,7 @@ class WidgetTickWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        OutageWidget().updateAll(applicationContext)
+        Widgets.updateAll(applicationContext)
         WidgetTickScheduler.scheduleNext(applicationContext, AppDataStore(applicationContext))
         return Result.success()
     }

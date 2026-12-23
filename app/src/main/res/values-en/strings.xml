@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LOE Outages</string>
+    <string name="loading">Loading…</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="error_generic">Error</string>
+    <string name="error_all_fetch_failed">Could not load any schedule</string>
+
+    <!-- Addresses list -->
+    <string name="addresses_title">My addresses</string>
+    <string name="addresses_empty">Add an address to see its outage schedule</string>
+    <string name="address_full">%1$s St, %2$s, %3$s</string>
+    <string name="address_street_building">%1$s St, %2$s</string>
+    <string name="delete_address_question">Delete this address?</string>
+    <string name="updated_ago">Updated %1$s</string>
+    <string name="data_may_be_stale">Data may be out of date — pull down to refresh</string>
+    <string name="refresh_error">Refresh failed: %1$s</string>
+
+    <!-- Power status -->
+    <string name="status_all_day_on">No outages today</string>
+    <string name="status_on">Power on</string>
+    <string name="status_on_until">On until %1$s</string>
+    <string name="status_off_until">Off until %1$s</string>
+    <string name="status_unknown">Could not read the schedule</string>
+    <string name="status_not_in_schedule">Address is not in the schedule</string>
+
+    <!-- Details -->
+    <string name="address_fallback_title">Address</string>
+    <string name="address_not_found">Address not found</string>
+    <string name="group_label">Group %1$s</string>
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="no_data_today">No data for today</string>
+    <string name="no_data">No data</string>
+    <string name="schedule_unparsed">Could not read the schedule — open the website</string>
+    <string name="power_on_all_day">Power on all day.</string>
+    <string name="outage_from_to">Off from %1$s to %2$s</string>
+    <string name="outages_caption">Outages: %1$s</string>
+    <string name="as_of">as of %1$s</string>
+    <string name="open_website">Open website</string>
+    <string name="timeline_description">Outage timeline</string>
+    <string name="stats_title">Last 7 days</string>
+    <string name="stats_empty">Statistics will appear once data for past days is collected</string>
+    <string name="stats_summary">Total %1$s h · average %2$s h/day (days with data: %3$d)</string>
+
+    <!-- Add address -->
+    <string name="add_address_title">Add address</string>
+    <string name="add_step_city">Town or village</string>
+    <string name="add_step_city_hint">Name (community)</string>
+    <string name="add_step_street">Street · %1$s</string>
+    <string name="add_step_street_hint">Search streets</string>
+    <string name="add_step_building">Building · %1$s St</string>
+    <string name="add_step_building_hint">Building number</string>
+    <string name="add_step_group">Choose your outage group</string>
+    <string name="add_step_group_desc">This building has several groups — pick yours</string>
+    <string name="add_group_accounts">%1$s · accounts: %2$d</string>
+    <string name="add_group_summary">Group: %1$s</string>
+    <string name="group_not_in_schedule">not in the schedule</string>
+    <string name="group_not_in_schedule_short">none</string>
+    <string name="address_label_title">Address name</string>
+    <string name="address_label_hint">Home, work…</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_desc">Schedule updates, group changes, reminders before outages</string>
+    <string name="settings_reminder_lead">Remind me before an outage</string>
+    <string name="settings_outage_alerts">During an outage</string>
+    <string name="settings_outage_alerts_desc">Countdown to the end of the outage, and a notice when power should be back</string>
+    <string name="settings_exact_alarms_desc">Without the exact alarms permission, reminders may arrive late</string>
+    <string name="settings_exact_alarms_allow">Allow exact reminders</string>
+    <string name="settings_refresh_interval">Refresh interval</string>
+    <string name="settings_widget_theme">Widget theme</string>
+    <string name="settings_widget_theme_desc">System follows the phone\'s light/dark theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="minutes_short">%1$d min</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_alerts">Outage alerts</string>
+    <string name="notif_channel_alerts_desc">Schedule updates, group changes and outage reminders</string>
+    <string name="notif_channel_ongoing">Ongoing outage</string>
+    <string name="notif_channel_ongoing_desc">Silent notification counting down to the end of an outage</string>
+    <string name="notif_schedule_updated_title">Outage schedule updated</string>
+    <string name="notif_schedule_new">A new outage schedule was published</string>
+    <string name="notif_schedule_as_of">Updated as of %1$s</string>
+    <string name="notif_group_changed_title">Group changed · %1$s</string>
+    <string name="notif_group_changed_body">Was %1$s → now %2$s</string>
+    <string name="notif_reminder_title">Outage in %1$d min</string>
+    <string name="notif_ongoing_title">Power off · %1$s</string>
+    <string name="notif_ongoing_body">Scheduled until %1$s</string>
+    <string name="notif_back_title">Power should be back</string>
+    <string name="notif_back_body">%1$s · the scheduled outage has ended</string>
+
+    <!-- Widgets -->
+    <string name="widget_name">Outage schedule</string>
+    <string name="widget_description">LOE outage schedule for your addresses</string>
+    <string name="widget_add_address">Add an address in the app</string>
+    <string name="widget_no_data">No data — open the app</string>
+    <string name="widget_stale">Data for %1$s (out of date)</string>
+    <string name="widget_tomorrow">Tomorrow: %1$s</string>
+    <string name="widget_tomorrow_no_outages">No outages tomorrow</string>
+    <string name="status_widget_name">Power status</string>
+    <string name="status_widget_description">Whether power is on now, and until when — for the first address</string>
+    <string name="status_widget_all_day">all day</string>
+</resources>

@@ -8,6 +8,15 @@ data class GroupChange(
     val to: String?,
 )
 
+/**
+ * Group to keep for an address after a recheck: the current one while the building still has it
+ * (buildings can span several groups), otherwise the building's most common group, or null.
+ */
+fun resolveGroup(current: String?, realGroups: List<GroupCount>): String? = when {
+    current != null && realGroups.any { it.group == current } -> current
+    else -> realGroups.maxByOrNull { it.count }?.group
+}
+
 suspend fun AddressRepository.recheckGroups(
     addresses: List<SavedAddress>,
     maxAgeMs: Long = 6L * 60 * 60 * 1000,
@@ -25,10 +34,7 @@ suspend fun AddressRepository.recheckGroups(
         val byName = buildings.associateBy { it.name.trim() }
         for (addr in addrs) {
             val real = byName[addr.buildingName.trim()]?.realGroups ?: continue
-            val newGroup = when {
-                addr.group != null && real.any { it.group == addr.group } -> addr.group
-                else -> real.maxByOrNull { it.count }?.group
-            }
+            val newGroup = resolveGroup(addr.group, real)
             val updated = addr.copy(group = newGroup, groupCheckedAtEpochMs = now)
             touched += updated
             if (newGroup != addr.group) {

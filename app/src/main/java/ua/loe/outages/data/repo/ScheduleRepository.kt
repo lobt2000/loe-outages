@@ -5,6 +5,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import ua.loe.outages.LoeApp
+import ua.loe.outages.R
 import ua.loe.outages.data.api.LoeScheduleApi
 import ua.loe.outages.data.api.MenuDto
 import ua.loe.outages.data.api.NetworkModule
@@ -56,7 +58,7 @@ class ScheduleRepository(
         }.filterNotNull()
 
         if (menuIds.isNotEmpty() && fetched.isEmpty()) {
-            error("Не вдалося завантажити жоден графік")
+            error(LoeApp.instance.getString(R.string.error_all_fetch_failed))
         }
 
         val parsed = fetched.mapNotNull { (id, html) ->
@@ -85,7 +87,9 @@ class ScheduleRepository(
                 menuItemIds = menuIds,
                 lastDiscoveryEpochMs = discoveryAt,
                 schedules = resolved,
+                history = archive(it.history, it.schedules, today),
                 lastError = null,
+                lastSuccessEpochMs = now,
             )
         }
 
@@ -95,6 +99,23 @@ class ScheduleRepository(
             updatedAtText = newToday?.updatedAt?.toLocalTime()?.let(::formatTime),
         )
     }
+
+    /** Moves days before [today] out of [current] into history, keeping one entry per date. */
+    private fun archive(history: List<CachedSchedule>, current: List<CachedSchedule>, today: LocalDate): List<CachedSchedule> {
+        val expired = current.filter { LocalDate.parse(it.dateIso).isBefore(today) }
+        if (expired.isEmpty()) return history
+        val oldest = today.minusDays(HISTORY_DAYS).toString()
+        // Later entries win: associateBy keeps the last value per key.
+        return (history + expired)
+            .associateBy { it.dateIso }
+            .values
+            .filter { it.dateIso >= oldest }
+            .sortedBy { it.dateIso }
+    }
+
+    /** Parsed past days (newest last), for statistics. */
+    fun parseHistory(cache: AppCache): List<DaySchedule> =
+        cache.history.mapNotNull { ScheduleParser.parseOrNull(it.rawHtml) }
 
     private suspend fun discoverMenuItemIds(): List<Int> {
         val menus = NetworkModule.json.decodeHydraOrArray(
@@ -118,6 +139,7 @@ class ScheduleRepository(
 
     private companion object {
         const val DISCOVERY_TTL_MS = 6L * 60 * 60 * 1000
+        const val HISTORY_DAYS = 31L
         val refreshLock = Mutex()
     }
 }

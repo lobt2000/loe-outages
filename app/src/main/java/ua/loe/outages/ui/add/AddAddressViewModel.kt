@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ua.loe.outages.LoeApp
+import ua.loe.outages.R
 import ua.loe.outages.data.api.CityDto
 import ua.loe.outages.data.api.StreetDto
 import ua.loe.outages.data.repo.AddressRepository
@@ -93,7 +94,8 @@ class AddAddressViewModel(
         step = AddStep.Label
     }
 
-    private fun defaultLabel(): String = "вул. ${street?.name.orEmpty()}, ${building?.name.orEmpty()}"
+    private fun defaultLabel(): String =
+        LoeApp.instance.getString(R.string.address_street_building, street?.name.orEmpty(), building?.name.orEmpty())
 
     /** Steps back inside the wizard; returns false when already at the first step. */
     fun back(): Boolean {
@@ -119,7 +121,7 @@ class AddAddressViewModel(
         val b = building ?: return
         saving = true
         viewModelScope.launch {
-            repo.saveAddress(repo.newAddress(label = label, city = c, street = s, building = b.name, group = group))
+            repo.saveAddress(repo.newAddress(label = label.ifBlank { defaultLabel() }.trim(), city = c, street = s, building = b.name, group = group))
             RefreshWorker.enqueueNow(LoeApp.instance)
             onSaved()
         }
@@ -137,7 +139,7 @@ class AddAddressViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "Помилка"
+                error = e.message ?: LoeApp.instance.getString(R.string.error_generic)
             } finally {
                 // A cancelled job must not clear the spinner of the job that replaced it.
                 if (isActive) loading = false

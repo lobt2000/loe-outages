@@ -25,8 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ua.loe.outages.R
 
 private const val MAX_CITY_RESULTS = 80
 
@@ -43,10 +45,10 @@ fun AddAddressScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Додати адресу") },
+                title = { Text(stringResource(R.string.add_address_title)) },
                 navigationIcon = {
                     IconButton(onClick = goBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
             )
@@ -63,7 +65,7 @@ fun AddAddressScreen(
             }
             vm.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
-                Button(onClick = vm::retry) { Text("Повторити") }
+                Button(onClick = vm::retry) { Text(stringResource(R.string.action_retry)) }
             }
 
             when (vm.step) {
@@ -75,7 +77,7 @@ fun AddAddressScreen(
                                 it.otg?.name?.contains(q, ignoreCase = true) == true
                         }.take(MAX_CITY_RESULTS)
                     }
-                    SearchStep("Населений пункт", vm.cityQuery, { vm.cityQuery = it }, "Назва (Громада)")
+                    SearchStep(stringResource(R.string.add_step_city), vm.cityQuery, { vm.cityQuery = it }, stringResource(R.string.add_step_city_hint))
                     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(filtered, key = { it.id }) { c ->
                             ListRow(c.name, c.otg?.name, enabled = !vm.loading) { vm.selectCity(c) }
@@ -88,7 +90,7 @@ fun AddAddressScreen(
                         val q = vm.streetQuery.trim()
                         vm.streets.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
                     }
-                    SearchStep("Вулиця · ${vm.city?.name}", vm.streetQuery, { vm.streetQuery = it }, "Пошук вулиці")
+                    SearchStep(stringResource(R.string.add_step_street, vm.city?.name.orEmpty()), vm.streetQuery, { vm.streetQuery = it }, stringResource(R.string.add_step_street_hint))
                     LazyColumn {
                         items(filtered, key = { it.id }) { s ->
                             ListRow(s.name, null, enabled = !vm.loading) { vm.selectStreet(s) }
@@ -101,7 +103,7 @@ fun AddAddressScreen(
                         val q = vm.buildingQuery.trim()
                         vm.buildings.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
                     }
-                    SearchStep("Будинок · вул. ${vm.street?.name}", vm.buildingQuery, { vm.buildingQuery = it }, "Номер будинку")
+                    SearchStep(stringResource(R.string.add_step_building, vm.street?.name.orEmpty()), vm.buildingQuery, { vm.buildingQuery = it }, stringResource(R.string.add_step_building_hint))
                     LazyColumn {
                         items(filtered, key = { it.name }) { b ->
                             ListRow(b.name, b.groups.joinToString { "${it.group} (${it.count})" }) { vm.selectBuilding(b) }
@@ -110,26 +112,26 @@ fun AddAddressScreen(
                 }
 
                 AddStep.Group -> {
-                    Text("Оберіть групу ГПВ", style = MaterialTheme.typography.titleMedium)
-                    Text("У будинку кілька груп — оберіть свою", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.add_step_group), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.add_step_group_desc), style = MaterialTheme.typography.bodySmall)
                     LazyColumn {
                         items(vm.building?.realGroups.orEmpty(), key = { it.group }) { g ->
-                            ListRow("${g.group} · ${g.count} рахунків", null) { vm.selectGroup(g.group) }
+                            ListRow(stringResource(R.string.add_group_accounts, g.group, g.count), null) { vm.selectGroup(g.group) }
                         }
                     }
                 }
 
                 AddStep.Label -> {
-                    Text("Назва адреси", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.address_label_title), style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
                         value = vm.label,
                         onValueChange = { vm.label = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Дім, робота…") },
+                        placeholder = { Text(stringResource(R.string.address_label_hint)) },
                         singleLine = true,
                     )
                     Text(
-                        "Група: ${vm.group ?: "не входить у графік"}",
+                        stringResource(R.string.add_group_summary, vm.group ?: stringResource(R.string.group_not_in_schedule)),
                         Modifier.padding(vertical = 8.dp),
                         color = MaterialTheme.colorScheme.secondary,
                     )
@@ -137,7 +139,7 @@ fun AddAddressScreen(
                         onClick = { vm.save(onDone) },
                         enabled = !vm.saving,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Зберегти") }
+                    ) { Text(stringResource(R.string.action_save)) }
                 }
             }
         }
